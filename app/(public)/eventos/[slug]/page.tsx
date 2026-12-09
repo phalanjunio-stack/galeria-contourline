@@ -5,7 +5,7 @@ import Link from "next/link";
 import {
   Camera, Calendar, Scan, ArrowLeft,
   Share2, AlertCircle, CheckSquare, Square,
-  X, Download, ScanFace, ChevronRight, Heart, Loader2, Layers,
+  X, Download, ScanFace, ChevronRight, Heart, Loader2, Layers, Lock,
 } from "lucide-react";
 import type { EventoItem, EventoDia } from "@/app/api/eventos/route";
 import FotoCard from "@/app/components/FotoCard";
@@ -89,6 +89,10 @@ export default function EventoPage({ params }: { params: Promise<{ slug: string 
   const [fotos,     setFotos]     = useState<DrivePhoto[]>([]);
   const [loading,   setLoading]   = useState(true);
   const [erro,      setErro]      = useState("");
+  // Evento oculto com senha (ex: fotos dos funcionários) — só abre pelo link + senha
+  const [pedeSenha,  setPedeSenha]  = useState<{ nome: string; errou: boolean } | null>(null);
+  const [senhaInput, setSenhaInput] = useState("");
+  const [tentativa,  setTentativa]  = useState(0);
   const [isAdmin,   setIsAdmin]   = useState(false);
   const [favoritos,    setFavoritos]    = useState<Set<string>>(new Set());
   const [selecionadas, setSelecionadas] = useState<Set<string>>(new Set());
@@ -298,7 +302,25 @@ export default function EventoPage({ params }: { params: Promise<{ slug: string 
         const res  = await fetch("/api/eventos");
         const raw  = await res.json().catch(() => null);
         const lista: EventoItem[] = Array.isArray(raw) ? raw : [];
-        const ev   = lista.find((e) => e.id === slug || slug.startsWith(`${e.id}-`)) ?? null;
+        let ev     = lista.find((e) => e.id === slug || slug.startsWith(`${e.id}-`)) ?? null;
+        // Não está na lista pública → pode ser um evento oculto (link direto)
+        if (!ev) {
+          const chave = `senha_evento_${slug.split("-")[0]}`;
+          const senha = sessionStorage.getItem(chave) ?? "";
+          const r = await fetch(`/api/eventos?oculto=${encodeURIComponent(slug)}`, {
+            cache: "no-store",
+            headers: senha ? { "x-evento-senha": senha } : {},
+          }).catch(() => null);
+          if (r?.status === 401) {
+            const info = await r.json().catch(() => ({}));
+            sessionStorage.removeItem(chave);
+            setPedeSenha({ nome: info?.nome ?? "Evento", errou: !!senha });
+            setLoading(false);
+            return;
+          }
+          if (r?.ok) ev = await r.json();
+          setPedeSenha(null);
+        }
         // Em modo auto-dias TODOS os dias compartilham a pasta principal, entao
         // recontar por folder_id daria o total da pasta inteira pra cada dia.
         // As contagens por data ja vem corretas da API — nao recontar.
@@ -372,7 +394,7 @@ export default function EventoPage({ params }: { params: Promise<{ slug: string 
       finally   { setLoading(false); }
     }
     load();
-  }, [slug, diaQuery, diaAtivo?.folder_id]);
+  }, [slug, diaQuery, diaAtivo?.folder_id, tentativa]);
 
   function definirCapa(id: string) {
     if (!evento) return;
@@ -456,6 +478,36 @@ export default function EventoPage({ params }: { params: Promise<{ slug: string 
   }
 
   const todasSel = selecionadas.size === fotos.length && fotos.length > 0;
+
+  // ── Evento oculto: pede a senha ───────────────────────────────────────────
+  if (!loading && !evento && pedeSenha) {
+    const entrar = (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!senhaInput.trim()) return;
+      sessionStorage.setItem(`senha_evento_${slug.split("-")[0]}`, senhaInput.trim());
+      setLoading(true);
+      setTentativa(t => t + 1);
+    };
+    return (
+      <div className="flex flex-col items-center justify-center py-24 px-6 text-center">
+        <form onSubmit={entrar} className="w-full max-w-sm rounded-3xl border border-[var(--line)] bg-[var(--card-bg)] p-8 shadow-sm">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl gradient-primary shadow">
+            <Lock size={24} className="text-white" />
+          </div>
+          <p className="font-display text-xl font-bold text-[var(--ink)]">{pedeSenha.nome}</p>
+          <p className="mt-1 mb-6 text-sm text-[var(--ink-soft)]">Área restrita. Digite a senha para ver as fotos.</p>
+          <input type="password" autoFocus value={senhaInput} onChange={e => setSenhaInput(e.target.value)}
+            placeholder="Senha"
+            className="mb-3 w-full rounded-2xl border border-[var(--line)] bg-transparent px-4 py-3 text-sm text-[var(--ink)] focus:border-[#2E7DD1] focus:outline-none focus:ring-2 focus:ring-[#2E7DD1]/20" />
+          {pedeSenha.errou && <p className="mb-3 text-xs font-semibold text-red-500">Senha incorreta. Tente de novo.</p>}
+          <button type="submit" disabled={!senhaInput.trim()}
+            className="w-full rounded-2xl gradient-primary py-3 text-sm font-bold text-white shadow transition disabled:opacity-40">
+            Entrar
+          </button>
+        </form>
+      </div>
+    );
+  }
 
   // ── Evento não encontrado ─────────────────────────────────────────────────
   if (!loading && !evento) {
@@ -817,9 +869,11 @@ export default function EventoPage({ params }: { params: Promise<{ slug: string 
             fotos={fotosFiltradas}
             index={lightboxIdx}
             favoritos={favoritos}
+            nomeEvento={evento?.nome}
             onClose={() => setLightboxIdx(null)}
             onPrev={() => setLightboxIdx((i) => Math.max(0, (i ?? 1) - 1))}
             onNext={() => setLightboxIdx((i) => Math.min(fotosFiltradas.length - 1, (i ?? 0) + 1))}
+            onJump={(i) => setLightboxIdx(i)}
             onToggleFav={toggleFav}
           />
         )}

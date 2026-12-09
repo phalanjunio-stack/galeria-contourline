@@ -18,6 +18,21 @@ export const DEFAULT_RECOGNITION_THRESHOLDS: RecognitionThresholds = {
   resultado: 0.48,
 };
 
+/** Teto da zona de dúvida: acima disso não é nem sugestão.
+ *  Medido nos eventos reais — entre o limiar de entrega e 0.58 estão as
+ *  pessoas que aparecem nas fotos mas o corte direto barra (ex: LUANA a 0.477,
+ *  Paulo a 0.520). Acima de 0.58 vira lookalike. */
+export const ZONA_DUVIDA_MAX = 0.58;
+
+/** Classifica uma distância: entrega direta, sugestão pra confirmar, ou descarte. */
+export type GrauMatch = "certo" | "duvida" | "nao";
+
+export function classificarDistancia(dist: number, limiarCerto: number): GrauMatch {
+  if (dist < limiarCerto) return "certo";
+  if (dist < ZONA_DUVIDA_MAX) return "duvida";
+  return "nao";
+}
+
 export const RECOGNITION_THRESHOLDS_KEY = "config_thresholds";
 
 function sanitizeThreshold(value: unknown, fallback: number) {

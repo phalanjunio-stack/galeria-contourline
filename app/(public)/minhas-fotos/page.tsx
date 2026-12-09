@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import {
@@ -8,6 +8,7 @@ import {
 import { fetchMinhasFotos, ouvirAtualizacoes } from "@/lib/minhasFotos";
 import { lerFavoritos, salvarFavoritos } from "@/app/(public)/favoritos/page";
 import Lightbox from "@/app/components/Lightbox";
+import SugestoesPanel from "@/app/components/SugestoesPanel";
 import { AnimatePresence } from "framer-motion";
 import { SkeletonFotos } from "@/app/components/Skeleton";
 
@@ -76,6 +77,9 @@ export default function MinhasFotosPage() {
 
   const fotosFiltradas = eventoFiltro ? fotos.filter(f => f.eventoId === eventoFiltro) : fotos;
   const eventoSel      = eventos.find(e => e.id === eventoFiltro);
+  // Identidade estável: SugestoesPanel recebe isso num useEffect, então um Set
+  // novo a cada render dispararia busca em loop.
+  const idsMinhas      = useMemo(() => new Set(fotos.map(f => f.id)), [fotos]);
 
   /* ── Loading com skeleton ─────────────────────────────────── */
   if (loading || status === "loading") return (
@@ -107,25 +111,33 @@ export default function MinhasFotosPage() {
   );
 
   /* ── Vazio ────────────────────────────────────────────────── */
+  // Mesmo sem nenhuma foto entregue, pode haver sugestões na zona de dúvida —
+  // é exatamente o caso de quem "acessou e não achou nada".
   if (fotos.length === 0) return (
-    <div className="max-w-md mx-auto px-4 py-20 text-center">
-      <div className="w-16 h-16 rounded-2xl bg-[#EFF5FF] flex items-center justify-center mx-auto mb-5 border border-[#2E7DD1]/20">
-        <ScanFace size={28} className="text-[#2E7DD1]" />
+    <div className="max-w-2xl mx-auto px-4 py-16">
+      <div className="text-center">
+        <div className="w-16 h-16 rounded-2xl bg-[#EFF5FF] flex items-center justify-center mx-auto mb-5 border border-[#2E7DD1]/20">
+          <ScanFace size={28} className="text-[#2E7DD1]" />
+        </div>
+        <h1 className="text-2xl font-black text-[#0D2B4E] mb-2">Ainda não há fotos suas</h1>
+        <p className="text-gray-400 text-sm mb-6 max-w-sm mx-auto">
+          Quando o admin indexar um evento e a IA encontrar você, suas fotos aparecem aqui.
+          Você também pode buscar manualmente.
+        </p>
+        <div className="flex flex-col gap-3 max-w-xs mx-auto">
+          <Link href="/resultado"
+            className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl gradient-primary text-white text-sm font-semibold shadow hover:opacity-90 transition">
+            <Scan size={14} /> Buscar nas fotos agora
+          </Link>
+          <Link href="/cadastrar-rosto"
+            className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl border border-[#2E7DD1]/40 text-[#2E7DD1] text-sm font-semibold hover:bg-[#EFF5FF] transition">
+            Atualizar rosto cadastrado
+          </Link>
+        </div>
       </div>
-      <h1 className="text-2xl font-black text-[#0D2B4E] mb-2">Ainda não há fotos suas</h1>
-      <p className="text-gray-400 text-sm mb-6 max-w-sm mx-auto">
-        Quando o admin indexar um evento e a IA encontrar você, suas fotos aparecem aqui.
-        Você também pode buscar manualmente.
-      </p>
-      <div className="flex flex-col gap-3 max-w-xs mx-auto">
-        <Link href="/resultado"
-          className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl gradient-primary text-white text-sm font-semibold shadow hover:opacity-90 transition">
-          <Scan size={14} /> Buscar nas fotos agora
-        </Link>
-        <Link href="/cadastrar-rosto"
-          className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl border border-[#2E7DD1]/40 text-[#2E7DD1] text-sm font-semibold hover:bg-[#EFF5FF] transition">
-          Atualizar rosto cadastrado
-        </Link>
+
+      <div className="mt-10">
+        <SugestoesPanel email={email} jaMinhas={idsMinhas} />
       </div>
     </div>
   );
@@ -182,6 +194,11 @@ export default function MinhasFotosPage() {
             )}
           </div>
         )}
+      </div>
+
+      {/* Zona de dúvida — fotos parecidas que a IA não teve certeza */}
+      <div className="mb-6">
+        <SugestoesPanel email={email} jaMinhas={idsMinhas} />
       </div>
 
       {/* Grid masonry */}

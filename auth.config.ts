@@ -15,9 +15,10 @@ export const authConfig: NextAuthConfig = {
     async session({ session, token }) {
       try {
         if (session?.user) {
-          (session.user as Record<string, unknown>).isAdmin =
+          (session.user as unknown as Record<string, unknown>).isAdmin =
             !!(token?.isLocalAdmin) ||
             ADMIN_EMAILS.includes(session.user.email?.toLowerCase() ?? "");
+          (session.user as unknown as Record<string, unknown>).isRH = !!token?.isRH;
         }
       } catch (e) {
         console.error("[authConfig] session error:", e);

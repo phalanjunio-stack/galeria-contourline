@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useEffect, useState } from "react";
-import { User } from "lucide-react";
+import { User, Shield, Users } from "lucide-react";
 import ThemeToggle from "./ThemeToggle";
 import NotificacoesBell from "./NotificacoesBell";
 import { abrirInfoModal } from "./InfoModais";
@@ -84,6 +84,17 @@ export default function SiteHeader() {
         <div className="flex-1" />
 
         <div className="flex items-center gap-1">
+          {/* Atalhos de quem entrou com Google: admin → painel; admin/RH → Área RH */}
+          {session?.user?.isAdmin && (
+            <Link href="/admin" title="Painel admin" className="site-nav-link inline-flex items-center gap-1.5">
+              <Shield size={15} /> <span className="hidden sm:inline">Admin</span>
+            </Link>
+          )}
+          {(session?.user?.isAdmin || session?.user?.isRH) && (
+            <Link href="/rh" title="Área RH — fotos dos funcionários" className="site-nav-link inline-flex items-center gap-1.5">
+              <Users size={15} /> <span className="hidden sm:inline">Área RH</span>
+            </Link>
+          )}
           <ThemeToggle />
           <NotificacoesBell email={emailNotif} />
 

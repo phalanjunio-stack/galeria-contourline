@@ -8,6 +8,8 @@ declare module "next-auth" {
       email?: string | null;
       image?: string | null;
       isAdmin: boolean;
+      /** Equipe do RH — acessa a Área RH (fotos dos funcionários). */
+      isRH?: boolean;
     };
   }
 }

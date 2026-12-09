@@ -14,6 +14,19 @@ export interface MatchUsuarioSalvo {
   thumbUrl?: string;
 }
 
+/** Foto na zona de dúvida: parecida o bastante pra sugerir, não pra entregar. */
+export interface SugestaoFoto {
+  fotoId: string;
+  distancia: number;
+}
+
+export interface SugestaoUsuario {
+  email: string;
+  nome: string;
+  /** Ordenadas da mais provável (menor distância) pra menos. */
+  fotos: SugestaoFoto[];
+}
+
 export interface ResultadoIndexacao {
   eventoId: string;
   eventoNome: string;
@@ -21,6 +34,8 @@ export interface ResultadoIndexacao {
   totalFotos: number;
   fotosComRosto: number;
   usuarios: MatchUsuarioSalvo[];
+  /** Ausente em índices gerados antes da zona de dúvida. */
+  sugestoes?: SugestaoUsuario[];
 }
 
 function nomeArquivo(eventoId: string) {

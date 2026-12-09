@@ -5,6 +5,7 @@ import { Camera, Layers, MapPin, ScanFace, Users } from "lucide-react";
 import type { EventoItem } from "@/app/api/eventos/route";
 import EventCardActions from "@/app/components/EventCardActions";
 import EventCardMetrics from "@/app/components/EventCardMetrics";
+import MultiDayEventCard from "@/app/components/MultiDayEventCard";
 
 // Datas "YYYY-MM-DD" sem hora viram UTC meia-noite (dia anterior no Brasil) — força meio-dia.
 function parseData(iso: string) {
@@ -46,6 +47,8 @@ interface Props {
 export default function EventTile({ evento, slug, encontrado }: Props) {
   const dias = evento.dias ?? [];
   const multiDia = dias.length > 1;
+  // Vários dias → card antigo com miniatura de cada dia (Dia 1, Dia 2...)
+  if (multiDia) return <MultiDayEventCard evento={evento} slug={slug} />;
   const href = `/eventos/${slug}${encontrado ? "?filtro=minhas" : ""}`;
 
   // Mosaico quando os dias têm capas próprias (modo automático); senão capa única.

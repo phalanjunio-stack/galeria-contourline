@@ -890,3 +890,7 @@ html[data-theme="dark"] .event-card-secondary-button:hover {
   .cfab-panel { transition: none; transform: none; }
 }
 
+
+/* Splash "abrindo a galeria": barrinha indo e voltando */
+@keyframes carregando { 0% { left: -33%; } 100% { left: 100%; } }
+.animate-carregando { animation: carregando 1.2s ease-in-out infinite; }

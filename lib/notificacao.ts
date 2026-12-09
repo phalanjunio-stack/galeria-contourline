@@ -39,7 +39,8 @@ export async function notificarUsuario(p: NotifPayload): Promise<ResultadoNotif[
   const resultados: ResultadoNotif[] = [];
 
   // ── EMAIL ── (desabilitado por padrão — só envia se notifEmail=true)
-  if (p.notifEmail) {
+  // Quem se identificou por celular não tem e-mail de verdade (ver lib/identidade.ts)
+  if (p.notifEmail && !p.email.endsWith("@celular")) {
     try {
       const html = emailEncontrado(p.nomeEvento, link, p.thumbUrl);
       const ok   = await enviarEmail(

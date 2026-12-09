@@ -5,13 +5,22 @@ import { Shield, ScanFace, Search, Sparkles } from "lucide-react";
 interface Props {
   progresso?: number; // 0–100
   label?: string;
+  /** true = busca por rosto: mostra as 3 etapas (azul → amarelo → verde).
+   *  false (padrão) = só abrindo uma página: splash mais simples, sem etapas. */
+  etapas?: boolean;
 }
 
+// Cada etapa tem a sua cor: azul, amarelo e verde
 const STEPS = [
-  { icon: Search,    label: "Buscando eventos"    },
-  { icon: ScanFace,  label: "Analisando rostos"   },
-  { icon: Sparkles,  label: "Encontrando você"    },
+  { icon: Search,    label: "Buscando eventos",  cor: "#3B9BFF" },
+  { icon: ScanFace,  label: "Analisando rostos", cor: "#F5C542" },
+  { icon: Sparkles,  label: "Encontrando você",  cor: "#34D399" },
 ];
+
+function rgba(hex: string, a: number) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
 
 function stepFromLabel(label: string, progresso?: number): number {
   if (progresso !== undefined) return progresso < 30 ? 0 : progresso < 80 ? 1 : 2;
@@ -21,7 +30,7 @@ function stepFromLabel(label: string, progresso?: number): number {
   return 2;
 }
 
-export default function GaleriaLoading({ progresso, label = "Carregando fotos do evento" }: Props) {
+export default function GaleriaLoading({ progresso, label = "Carregando fotos do evento", etapas = false }: Props) {
   const currentStep = stepFromLabel(label, progresso);
 
   return (
@@ -80,53 +89,54 @@ export default function GaleriaLoading({ progresso, label = "Carregando fotos do
         {/* ── Título + label ───────────────────────────────────── */}
         <div className="text-center -mt-2">
           <h2 className="text-white text-2xl font-bold tracking-wide mb-1">
-            Preparando sua galeria
+            {etapas ? "Procurando suas fotos" : "Abrindo a galeria"}
           </h2>
           <p className="text-white/45 text-sm">{label}</p>
         </div>
 
-        {/* ── Steps ────────────────────────────────────────────── */}
-        <div className="flex w-full">
-          {STEPS.map((s, i) => {
-            const done   = i < currentStep;
-            const active = i === currentStep;
-            const Icon   = s.icon;
-            return (
-              <div key={i} className="flex-1 flex flex-col items-center relative">
-                {/* Linha esquerda (até o centro deste step) */}
-                {i > 0 && (
-                  <div className="absolute top-[18px] left-0 right-1/2 h-px bg-white/10 overflow-hidden">
-                    <div className={`h-full transition-all duration-700
-                      ${done || active ? "w-full bg-emerald-500/50" : "w-0"}`} />
+        {/* ── Etapas (só na busca por rosto) ───────────────────── */}
+        {etapas && (
+          <div className="relative flex w-full">
+            {STEPS.map((s, i) => {
+              const done   = i < currentStep;
+              const active = i === currentStep;
+              const aceso  = done || active;
+              const Icon   = s.icon;
+              const anterior = STEPS[i - 1];
+              return (
+                <div key={i} className="flex-1 flex flex-col items-center relative">
+                  {/* Linha até a etapa anterior — fica ATRÁS dos quadros (z-0) */}
+                  {i > 0 && (
+                    <div className="absolute z-0 top-[18px] -left-1/2 right-1/2 h-0.5 rounded-full bg-white/10 overflow-hidden">
+                      <div className="h-full transition-all duration-700"
+                        style={{
+                          width: aceso ? "100%" : "0%",
+                          background: `linear-gradient(90deg, ${anterior.cor}, ${s.cor})`,
+                        }} />
+                    </div>
+                  )}
+                  {/* Quadro — fundo sólido por baixo pra linha não aparecer por dentro */}
+                  <div className="relative z-10 w-9 h-9 rounded-xl bg-[#0B2342]">
+                    <div className={`w-full h-full rounded-xl flex items-center justify-center border transition-all duration-500 ${active ? "scale-110" : ""}`}
+                      style={{
+                        background:  aceso ? rgba(s.cor, done ? 0.18 : 0.28) : "rgba(255,255,255,0.05)",
+                        borderColor: aceso ? rgba(s.cor, 0.6) : "rgba(255,255,255,0.1)",
+                        boxShadow:   active ? `0 0 14px ${rgba(s.cor, 0.5)}` : "none",
+                      }}>
+                      <Icon size={16} className={active ? "animate-pulse" : ""}
+                        style={{ color: aceso ? s.cor : "rgba(255,255,255,0.25)" }} />
+                    </div>
                   </div>
-                )}
-                {/* Linha direita (do centro até o próximo step) */}
-                {i < STEPS.length - 1 && (
-                  <div className="absolute top-[18px] left-1/2 right-0 h-px bg-white/10 overflow-hidden">
-                    <div className={`h-full transition-all duration-700
-                      ${done ? "w-full bg-emerald-500/50" : "w-0"}`} />
-                  </div>
-                )}
-                {/* Ícone */}
-                <div className={`relative z-10 w-9 h-9 rounded-xl flex items-center justify-center transition-all duration-500
-                  ${done   ? "bg-emerald-500/20 border border-emerald-500/40"
-                  : active ? "bg-[#2E7DD1]/30 border border-[#5BA4E5]/60 shadow-[0_0_12px_rgba(91,164,229,0.4)]"
-                  :          "bg-white/5 border border-white/10"}`}>
-                  <Icon size={16} className={
-                    done   ? "text-emerald-400"
-                    : active ? "text-[#5BA4E5] animate-pulse"
-                    :          "text-white/25"
-                  } />
+                  {/* Label */}
+                  <span className="mt-2 text-[10px] font-semibold text-center leading-tight transition-colors"
+                    style={{ color: aceso ? s.cor : "rgba(255,255,255,0.2)" }}>
+                    {s.label}
+                  </span>
                 </div>
-                {/* Label */}
-                <span className={`mt-2 text-[10px] font-semibold text-center leading-tight
-                  ${done ? "text-emerald-400" : active ? "text-white/80" : "text-white/20"}`}>
-                  {s.label}
-                </span>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
 
         {/* ── Progresso ou dots ────────────────────────────────── */}
         {progresso !== undefined ? (
@@ -136,7 +146,10 @@ export default function GaleriaLoading({ progresso, label = "Carregando fotos do
                 className="h-full rounded-full transition-all duration-500 relative overflow-hidden"
                 style={{
                   width: `${progresso}%`,
-                  background: "linear-gradient(90deg, #1A4A80, #2E7DD1, #5BA4E5)",
+                  background: etapas
+                    ? "linear-gradient(90deg, #3B9BFF, #F5C542 50%, #34D399)"
+                    : "linear-gradient(90deg, #1A4A80, #2E7DD1, #5BA4E5)",
+                  backgroundSize: `${100 / Math.max(progresso, 1) * 100}% 100%`,
                 }}
               >
                 {/* Shimmer */}
@@ -144,14 +157,21 @@ export default function GaleriaLoading({ progresso, label = "Carregando fotos do
                   style={{ background: "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.3) 50%, transparent 100%)", backgroundSize: "200% 100%" }} />
               </div>
             </div>
-            <p className="text-[#5BA4E5] text-xs font-bold text-center mt-2 tabular-nums">{progresso}%</p>
+            <p className="text-xs font-bold text-center mt-2 tabular-nums"
+              style={{ color: etapas ? STEPS[currentStep].cor : "#5BA4E5" }}>{progresso}%</p>
+          </div>
+        ) : etapas ? (
+          <div className="flex gap-2 -mt-2">
+            {STEPS.concat(STEPS[2]).map((s, i) => (
+              <div key={i} className="w-1.5 h-1.5 rounded-full animate-bounce"
+                style={{ animationDelay: `${i * 0.15}s`, backgroundColor: s.cor }} />
+            ))}
           </div>
         ) : (
-          <div className="flex gap-2 -mt-2">
-            {[0, 1, 2, 3].map(i => (
-              <div key={i} className="w-1.5 h-1.5 rounded-full bg-[#2E7DD1] animate-bounce"
-                style={{ animationDelay: `${i * 0.15}s` }} />
-            ))}
+          /* Abrindo página: barrinha correndo, sem etapas */
+          <div className="relative h-1 w-40 overflow-hidden rounded-full bg-white/[0.08] -mt-2">
+            <div className="absolute inset-y-0 w-1/3 rounded-full animate-carregando"
+              style={{ background: "linear-gradient(90deg, transparent, #5BA4E5, transparent)" }} />
           </div>
         )}
 

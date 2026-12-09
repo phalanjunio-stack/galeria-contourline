@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import {
-  ChevronRight, ScanFace, Calendar, Images, MapPin,
+  ChevronRight, ChevronDown, ScanFace, Calendar, Images, MapPin,
   Sparkles, ArrowRight, Heart, Search, BellRing, ShieldCheck,
 } from "lucide-react";
 import MinhasFotos from "@/app/components/MinhasFotos";
@@ -37,7 +37,7 @@ function Hero({ eventos, carregando }: { eventos: EventoItem[]; carregando: bool
   const multiDia = (atual?.dias?.length ?? 0) > 1;
 
   return (
-    <section className="relative -mt-16 flex h-[100svh] min-h-[600px] max-h-[960px] w-full overflow-hidden bg-[#06142A]">
+    <section className="relative -mt-16 flex h-[calc(100svh-235px)] sm:h-[calc(100svh-90px)] min-h-[520px] max-h-[900px] w-full overflow-hidden bg-[#06142A]">
       {comCapa.map((ev, i) => (
         <div key={ev.id}
           className={`absolute inset-0 transition-opacity duration-[1600ms] ease-in-out ${i === idx ? "opacity-100" : "opacity-0"}`}>
@@ -111,12 +111,12 @@ function Hero({ eventos, carregando }: { eventos: EventoItem[]; carregando: bool
       {/* Seletor de destaques — miniaturas no desktop, pontos no mobile */}
       {comCapa.length > 1 && (
         <>
-          <div className="absolute bottom-20 right-8 z-20 hidden gap-3 xl:flex">
+          <div className="absolute bottom-20 right-8 z-20 hidden w-[calc(50vw-100px)] max-w-[848px] gap-3 xl:flex">
             {comCapa.map((ev, i) => (
               <button key={ev.id} type="button" onClick={() => setIdx(i)}
                 aria-label={`Destacar ${ev.nome}`}
                 aria-current={i === idx}
-                className={`group relative w-28 2xl:w-40 overflow-hidden rounded-xl text-left transition duration-300
+                className={`group relative min-w-0 flex-1 overflow-hidden rounded-xl text-left transition duration-300
                   ${i === idx ? "ring-2 ring-white" : "opacity-60 hover:opacity-100"}`}>
                 <img src={`/api/thumb?id=${ev.capa_id}&sz=400`} alt="" loading="lazy"
                   className="aspect-[16/10] w-full object-cover" />
@@ -129,19 +129,46 @@ function Hero({ eventos, carregando }: { eventos: EventoItem[]; carregando: bool
             ))}
           </div>
 
-          <div className="absolute bottom-[88px] left-1/2 z-20 flex -translate-x-1/2 lg:bottom-8 xl:hidden">
+          {/* Pontos: no mobile ficam centralizados; no desktop, no canto inferior direito */}
+          <div className="absolute bottom-[88px] left-1/2 z-20 flex -translate-x-1/2 lg:bottom-12 xl:bottom-12 xl:left-auto xl:right-8 xl:translate-x-0">
             {comCapa.map((ev, i) => (
               <button key={ev.id} type="button" onClick={() => setIdx(i)}
                 aria-label={`Ir pro destaque ${i + 1}`}
-                className="flex h-7 w-7 items-center justify-center">
-                <span className={`block h-1.5 rounded-full transition-all duration-300 ${i === idx ? "w-6 bg-white" : "w-1.5 bg-white/50"}`} />
+                className="group flex h-7 w-7 items-center justify-center">
+                <span className={`block h-2 rounded-full transition-all duration-300 group-hover:bg-white ${i === idx ? "w-6 bg-white" : "w-2 bg-white/45"}`} />
               </button>
             ))}
           </div>
         </>
       )}
+
+      {/* Seta "Veja mais" — rola a página pra baixo */}
+      <button type="button" onClick={rolarProBaixo}
+        aria-label="Rolar para baixo"
+        className="group absolute bottom-16 left-1/2 z-20 hidden -translate-x-1/2 flex-col items-center gap-1.5 lg:flex">
+        <span className="text-[10px] font-bold uppercase tracking-widest text-white/60 transition-opacity group-hover:text-white">
+          Veja mais
+        </span>
+        <span className="flex h-10 w-10 animate-bounce items-center justify-center rounded-full border border-white/25 bg-white/10 backdrop-blur-md transition group-hover:bg-white/20">
+          <ChevronDown size={20} className="text-white/85" />
+        </span>
+      </button>
     </section>
   );
+}
+
+function rolarProBaixo() {
+  const alvo   = window.innerHeight * 0.85;
+  const inicio = window.scrollY;
+  const dur    = 900;
+  const t0     = performance.now();
+  const ease = (t: number) => (t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t);
+  function passo(agora: number) {
+    const p = Math.min((agora - t0) / dur, 1);
+    window.scrollTo(0, inicio + (alvo - inicio) * ease(p));
+    if (p < 1) requestAnimationFrame(passo);
+  }
+  requestAnimationFrame(passo);
 }
 
 /* ── Números da galeria (prova social) ─────────────────────── */

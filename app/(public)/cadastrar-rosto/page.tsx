@@ -2,11 +2,12 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import {
   Upload, Scan, Shield, CheckCircle, X, Loader2,
-  ClipboardPaste, ArrowRight, User, Mail, Calendar,
+  ClipboardPaste, ArrowRight, User, Mail, Calendar, Smartphone,
   Images, Zap, Search, Camera, ImageIcon,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useSession } from "next-auth/react";
+import { useSession, signIn } from "next-auth/react";
+import { identificadorDe, exibirIdentificador } from "@/lib/identidade";
 import { useToast } from "@/app/components/ToastProvider";
 import { salvarDescriptor, adicionarDescriptor, salvarCacheMinhasFotos, lerDescriptors, menorDistancia } from "@/lib/minhasFotos";
 import { fetchDescritores } from "@/lib/descritoresCache";
@@ -183,8 +184,8 @@ export default function CadastrarRostoPage() {
   }
 
   async function verificarEmail() {
-    const email = emailDigitado.trim().toLowerCase();
-    if (!email.includes("@")) return;
+    const email = identificadorDe(emailDigitado);
+    if (!email) return;
     setEtapa("checking");
     try {
       const res  = await fetch(`/api/perfil?email=${encodeURIComponent(email)}`);
@@ -204,7 +205,7 @@ export default function CadastrarRostoPage() {
 
   async function confirmarNome() {
     const nome  = nomeDigitado.trim();
-    const email = emailDigitado.trim().toLowerCase();
+    const email = identificadorDe(emailDigitado) ?? "";
     if (!nome || !email) return;
     const u = { nome, email };
     localStorage.setItem("usuario_simples", JSON.stringify(u));
@@ -588,15 +589,34 @@ export default function CadastrarRostoPage() {
         </div>
         <h2 className="text-xl font-bold text-[#0D2B4E] mb-1 text-center">Identificação</h2>
         <p className="text-gray-400 text-sm mb-6 text-center leading-relaxed">
-          Digite seu email para continuar.<br />Se já usou antes, entra direto.
+          Entre com o Google ou digite seu e-mail ou celular.<br />Se já usou antes, entra direto.
         </p>
 
         {(etapa === "email" || etapa === "checking") && (
           <>
+            <button type="button"
+              onClick={() => signIn("google", { redirectTo: "/cadastrar-rosto" + (modoAdicionar ? "?adicionar=1" : "") },
+                { scope: "openid email profile", prompt: "select_account", access_type: "online" })}
+              className="w-full mb-4 flex items-center justify-center gap-3 py-3 rounded-2xl border border-gray-200 bg-white text-sm font-semibold text-[#0D2B4E] hover:bg-gray-50 transition">
+              <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden>
+                <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.2l6.8-6.8C35.8 2.5 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13 17.8 9.5 24 9.5z"/>
+                <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.1z"/>
+                <path fill="#FBBC05" d="M10.6 28.6A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.1.7-4.6l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.7 10.7l7.9-6.1z"/>
+                <path fill="#34A853" d="M24 48c6.2 0 11.4-2 15.2-5.5l-7.6-5.9c-2 1.4-4.7 2.2-7.6 2.2-6.2 0-11.5-4.2-13.4-9.8l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/>
+              </svg>
+              Entrar com Google
+            </button>
+            <div className="flex items-center gap-3 mb-4">
+              <div className="flex-1 h-px bg-gray-100" />
+              <span className="text-gray-300 text-xs">ou</span>
+              <div className="flex-1 h-px bg-gray-100" />
+            </div>
             <div className="relative mb-4">
-              <Mail size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              {emailDigitado && !emailDigitado.includes("@") && /\d/.test(emailDigitado)
+                ? <Smartphone size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                : <Mail size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />}
               <input
-                type="email" placeholder="seu@email.com"
+                type="text" inputMode="email" autoComplete="email" placeholder="E-mail ou celular com DDD"
                 value={emailDigitado}
                 onChange={e => setEmailDigitado(e.target.value)}
                 onKeyDown={e => e.key === "Enter" && verificarEmail()}
@@ -605,7 +625,7 @@ export default function CadastrarRostoPage() {
               />
             </div>
             <button onClick={verificarEmail}
-              disabled={etapa === "checking" || !emailDigitado.includes("@")}
+              disabled={etapa === "checking" || !identificadorDe(emailDigitado)}
               className="w-full py-3 rounded-2xl gradient-primary text-white font-bold text-sm shadow disabled:opacity-40 transition flex items-center justify-center gap-2">
               {etapa === "checking"
                 ? <><Loader2 size={16} className="animate-spin" /> Verificando...</>
@@ -618,7 +638,7 @@ export default function CadastrarRostoPage() {
           <>
             <div className="flex items-center gap-2 bg-[#EFF5FF] rounded-xl px-3 py-2 mb-4">
               <Mail size={13} className="text-[#2E7DD1] shrink-0" />
-              <span className="text-[#1A4A80] text-sm font-medium truncate">{emailDigitado}</span>
+              <span className="text-[#1A4A80] text-sm font-medium truncate">{exibirIdentificador(identificadorDe(emailDigitado))}</span>
               <button onClick={() => setEtapa("email")} className="ml-auto text-gray-400 hover:text-gray-600">
                 <X size={13} />
               </button>
@@ -681,7 +701,7 @@ export default function CadastrarRostoPage() {
         </div>
         <div className="flex-1 min-w-0">
           <p className="text-emerald-800 font-semibold text-sm truncate">{usuarioAtivo.nome}</p>
-          <p className="text-emerald-600 text-xs truncate">{usuarioAtivo.email}</p>
+          <p className="text-emerald-600 text-xs truncate">{exibirIdentificador(usuarioAtivo.email)}</p>
         </div>
         <CheckCircle size={18} className="text-emerald-500 shrink-0" />
         {!session?.user && (

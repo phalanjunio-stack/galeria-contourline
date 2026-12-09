@@ -21,6 +21,8 @@ export default function EventoOverview({ evento, slug, minhasFotosPorDia = {} }:
   const dias = evento.dias ?? [];
   const totalFotos = dias.reduce((s, d) => s + (d.total_fotos ?? 0), 0) || evento.total_fotos;
   const minhasTotal = Object.values(minhasFotosPorDia).reduce((s, n) => s + n, 0);
+  // Área de funcionários: cada "dia" é um setor
+  const setor = evento.tipo === "funcionarios";
 
   return (
     <div className="w-full max-w-7xl mx-auto px-4 lg:px-8 py-6">
@@ -38,7 +40,7 @@ export default function EventoOverview({ evento, slug, minhasFotosPorDia = {} }:
             </span>
           </div>
           <div className="grid grid-cols-3 gap-2">
-            <ResumoStat value={dias.length.toString()} label={`dia${dias.length !== 1 ? "s" : ""}`} />
+            <ResumoStat value={dias.length.toString()} label={setor ? `setor${dias.length !== 1 ? "es" : ""}` : `dia${dias.length !== 1 ? "s" : ""}`} />
             <ResumoStat value={totalFotos.toLocaleString("pt-BR")} label="fotos" />
             <ResumoStat value={minhasTotal.toString()} label="suas fotos" />
           </div>
@@ -60,10 +62,10 @@ export default function EventoOverview({ evento, slug, minhasFotosPorDia = {} }:
       {/* Cards dos dias */}
       <div className="mb-4 inline-flex items-center gap-2 rounded-2xl bg-white/90 px-4 py-2 shadow-sm ring-1 ring-[#2E7DD1]/10 dark:bg-[#0a1a2f]/80">
         <Layers size={18} className="text-[#2E7DD1]" />
-        <h2 className="text-xl font-bold text-[#0D2B4E] dark:text-white">Escolha um dia</h2>
+        <h2 className="text-xl font-bold text-[#0D2B4E] dark:text-white">{setor ? "Escolha um setor" : "Escolha um dia"}</h2>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {dias.map((d, i) => <DiaCard key={d.id} dia={d} ordem={i + 1} slug={slug} minhas={minhasFotosPorDia[d.id]} />)}
+        {dias.map((d, i) => <DiaCard key={d.id} dia={d} ordem={i + 1} slug={slug} minhas={minhasFotosPorDia[d.id]} setor={setor} />)}
       </div>
     </div>
   );
@@ -78,7 +80,7 @@ function ResumoStat({ value, label }: { value: string; label: string }) {
   );
 }
 
-function DiaCard({ dia, ordem, slug, minhas }: { dia: EventoDia; ordem: number; slug: string; minhas?: number }) {
+function DiaCard({ dia, ordem, slug, minhas, setor }: { dia: EventoDia; ordem: number; slug: string; minhas?: number; setor?: boolean }) {
   const status = dia.status ?? "disponivel";
   const statusLabel = status === "processando" ? "Processando" : status === "fechado" ? "Fechado" : "Disponível";
   const statusColor = status === "processando" ? "bg-amber-400" : status === "fechado" ? "bg-gray-400" : "bg-emerald-400";
@@ -97,7 +99,7 @@ function DiaCard({ dia, ordem, slug, minhas }: { dia: EventoDia; ordem: number; 
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-[#0D2B4E]/60 via-transparent to-[#0D2B4E]/10" />
         <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gradient-to-r from-[#2E7DD1] to-[#1A4A80] text-white text-xs font-bold shadow-md">
-          Dia {ordem}
+          {setor ? "Setor" : `Dia ${ordem}`}
         </span>
         <span className={`absolute top-3 right-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/40 backdrop-blur text-white text-[10px] font-bold`}>
           <span className={`w-1.5 h-1.5 rounded-full ${statusColor}`} /> {statusLabel}
@@ -107,9 +109,11 @@ function DiaCard({ dia, ordem, slug, minhas }: { dia: EventoDia; ordem: number; 
       <div className="p-4 space-y-3">
         <div>
           <h3 className="font-bold text-[#0D2B4E] dark:text-white text-base leading-tight">{dia.titulo}</h3>
-          <p className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1.5 mt-1">
-            <Calendar size={11} /> {fmtData(dia.data)}
-          </p>
+          {!setor && (
+            <p className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1.5 mt-1">
+              <Calendar size={11} /> {fmtData(dia.data)}
+            </p>
+          )}
         </div>
         {dia.descricao && <p className="text-xs text-gray-500 dark:text-gray-400 line-clamp-2">{dia.descricao}</p>}
 
