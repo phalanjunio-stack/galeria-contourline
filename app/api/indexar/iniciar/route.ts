@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { PerfilUsuario } from "@/app/api/perfil/route";
+import { lerPerfis as lerPerfisStore } from "@/lib/perfis-store";
 
 const PERFIS_PATH = path.join(process.cwd(), "data", "perfis.json");
 
@@ -13,12 +14,7 @@ const COOLDOWN_MS = 60_000;
 const ultimaTentativa = new Map<string, number>();
 
 async function lerTodosPerfis(): Promise<PerfilUsuario[]> {
-  try {
-    const raw = await fs.readFile(PERFIS_PATH, "utf-8");
-    return JSON.parse(raw);
-  } catch {
-    return [];
-  }
+  return lerPerfisStore();
 }
 
 export async function POST(req: NextRequest) {

@@ -16,8 +16,6 @@
  *   - identificador sem perfil      → livre; quem criar vira dono
  */
 import crypto from "crypto";
-import fs from "fs";
-import path from "path";
 import type { NextRequest, NextResponse } from "next/server";
 import type { Session } from "next-auth";
 
@@ -138,15 +136,3 @@ export function mensagemRecusa(motivo: "google" | "outro_aparelho"): string {
     : "Este e-mail/celular já foi cadastrado em outro aparelho. Entre com Google para acessar seu cadastro aqui.";
 }
 
-/** Lê o perfil de `id` em data/perfis.json (para rotas que não carregam os perfis). */
-export function lerPerfilLocal(id: string): PerfilPosse | null {
-  try {
-    const arq = path.join(process.cwd(), "data", "perfis.json");
-    if (!fs.existsSync(arq)) return null;
-    const lista = JSON.parse(fs.readFileSync(arq, "utf-8"));
-    const alvo = normalizarId(id);
-    return Array.isArray(lista) ? (lista.find((p: PerfilPosse) => p?.email === alvo) ?? null) : null;
-  } catch {
-    return null;
-  }
-}

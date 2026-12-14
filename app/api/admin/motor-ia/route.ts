@@ -5,6 +5,7 @@ import { auth, getAccessTokenFromEnv } from "@/auth";
 import { lerStatusFaceIndexDb } from "@/lib/face-index-db";
 import { lerArquivoOculto } from "@/lib/drive";
 import type { PerfilUsuario } from "@/app/api/perfil/route";
+import { lerPerfis as lerPerfisStore } from "@/lib/perfis-store";
 
 const ROOT = process.env.DRIVE_ROOT_FOLDER_ID!;
 const PERFIS_PATH = path.join(process.cwd(), "data", "perfis.json");
@@ -160,19 +161,10 @@ function contarPerfis(perfis: PerfilUsuario[]) {
 
 async function lerPerfis() {
   try {
-    const raw = await fs.readFile(PERFIS_PATH, "utf-8");
-    const perfis = JSON.parse(raw) as PerfilUsuario[];
-    if (Array.isArray(perfis) && perfis.length > 0) return contarPerfis(perfis);
-  } catch { /* tenta Drive */ }
-
-  const token = await getAccessTokenFromEnv();
-  if (token && ROOT) {
-    try {
-      const perfis = await lerArquivoOculto<PerfilUsuario[]>(ROOT, "_perfis.json", token);
-      if (Array.isArray(perfis)) return contarPerfis(perfis);
-    } catch { /* retorna vazio */ }
+    return contarPerfis(await lerPerfisStore());
+  } catch {
+    return { total: 0, comRosto: 0 };
   }
-  return { total: 0, comRosto: 0 };
 }
 
 export async function GET() {

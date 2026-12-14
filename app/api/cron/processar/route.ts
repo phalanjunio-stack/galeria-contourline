@@ -3,6 +3,7 @@ import { auth, getAccessTokenFromEnv } from "@/auth";
 import { lerArquivoOculto, salvarArquivoOculto } from "@/lib/drive";
 import fs from "fs";
 import path from "path";
+import { lerPerfis as lerPerfisStore } from "@/lib/perfis-store";
 
 /**
  * GET /api/cron/processar
@@ -99,15 +100,7 @@ function salvarConfig(patch: Partial<AutomacaoConfig>) {
   } catch { /* ignora */ }
 }
 
-function lerPerfisLocal(): PerfilUsuario[] {
-  try {
-    if (fs.existsSync(PERFIS_PATH)) {
-      const data = JSON.parse(fs.readFileSync(PERFIS_PATH, "utf-8"));
-      if (Array.isArray(data)) return data;
-    }
-  } catch { /* ignora */ }
-  return [];
-}
+
 
 export async function GET(req: NextRequest) {
   // Verifica segredo — Vercel Cron envia Authorization: Bearer <secret>
@@ -153,7 +146,7 @@ export async function GET(req: NextRequest) {
     log.push(`Eventos encontrados: ${eventosAlvo.length}`);
 
     // 2. Carrega perfis de usuários com descriptor
-    const perfisLocal = lerPerfisLocal();
+    const perfisLocal = (await lerPerfisStore()) as unknown as PerfilUsuario[];
     const perfis: PerfilUsuario[] = perfisLocal.filter(
       p => Array.isArray(p.descriptor) && p.descriptor.length === 128
     );

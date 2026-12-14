@@ -4,14 +4,17 @@ import Link from "next/link";
 import { useSession } from "next-auth/react";
 import {
   ChevronRight, ChevronDown, ScanFace, Calendar, Images, MapPin,
-  Sparkles, ArrowRight, Heart, Search, BellRing, ShieldCheck,
+  Sparkles, Heart, Search, BellRing, ShieldCheck,
 } from "lucide-react";
 import MinhasFotos from "@/app/components/MinhasFotos";
 import { abrirInfoModal } from "@/app/components/InfoModais";
 import { fetchMinhasFotos, ouvirAtualizacoes } from "@/lib/minhasFotos";
 import { lerFavoritos } from "@/app/(public)/favoritos/page";
 import { SkeletonEventos } from "@/app/components/Skeleton";
-import EventTile, { fmtPeriodo } from "@/app/components/EventTile";
+import { fmtPeriodo } from "@/app/components/EventTile";
+import CoverflowEventos from "@/app/components/CoverflowEventos";
+import PilulasEventos from "@/app/components/PilulasEventos";
+import Revelar from "@/app/components/Revelar";
 import type { EventoItem } from "@/app/api/eventos/route";
 
 function slugify(nome: string) {
@@ -40,7 +43,7 @@ function Hero({ eventos, carregando }: { eventos: EventoItem[]; carregando: bool
     <section className="relative -mt-16 flex h-[calc(100svh-235px)] sm:h-[calc(100svh-90px)] min-h-[520px] max-h-[900px] w-full overflow-hidden bg-[#06142A]">
       {comCapa.map((ev, i) => (
         <div key={ev.id}
-          className={`absolute inset-0 transition-opacity duration-[1600ms] ease-in-out ${i === idx ? "opacity-100" : "opacity-0"}`}>
+          className={`absolute inset-0 transition-[opacity,transform,filter] duration-[1600ms] ease-[cubic-bezier(.7,0,.25,1)] ${i === idx ? "z-[1] scale-100 opacity-100 blur-0" : "z-0 scale-[1.06] opacity-0 blur-[6px]"}`}>
           <img
             src={`/api/thumb?id=${ev.capa_id}&sz=1600`}
             alt=""
@@ -372,32 +375,21 @@ export default function HomePage() {
         {/* Banner "Acho que é você" (só pra quem tem rosto) */}
         <MinhasFotos />
 
-        {/* EVENTOS RECENTES */}
-        <section>
-          <TituloSecao
-            eyebrow="Galeria"
-            titulo="Eventos recentes"
-            acao={
-              <Link href="/eventos" className="inline-flex items-center gap-1 text-sm font-semibold text-[var(--accent)] hover:underline">
-                Ver todos <ArrowRight size={15} />
-              </Link>
-            }
-          />
+        {/* EVENTOS — carrossel em profundidade */}
+        {loading ? (
+          <SkeletonEventos count={3} />
+        ) : eventos.length === 0 ? (
+          <div className="flex h-48 items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--card-bg)] text-sm text-[var(--ink-soft)]">
+            Nenhum evento disponível ainda
+          </div>
+        ) : (
+          <Revelar><CoverflowEventos eventos={eventos} /></Revelar>
+        )}
 
-          {loading ? (
-            <SkeletonEventos count={6} />
-          ) : eventos.length === 0 ? (
-            <div className="flex h-48 items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--card-bg)] text-sm text-[var(--ink-soft)]">
-              Nenhum evento disponível ainda
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {eventos.slice(0, 6).map(ev => <EventTile key={ev.id} evento={ev} slug={ev.id} />)}
-            </div>
-          )}
-        </section>
+        {/* Momentos — pílulas que expandem */}
+        {!loading && <Revelar><PilulasEventos eventos={eventos} /></Revelar>}
 
-        <ComoFunciona />
+        <Revelar><ComoFunciona /></Revelar>
 
         {/* CTA final pra quem ainda não cadastrou */}
         {!email && (

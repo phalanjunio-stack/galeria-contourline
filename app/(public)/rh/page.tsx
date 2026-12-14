@@ -2,12 +2,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
+import { MESES, fmtAniversario, partes, ehHoje, ehEsteMes } from "@/lib/aniversario";
+import { AnimatePresence, motion } from "framer-motion";
+import { PainelRH, QuadroRH, AbasRH, type Aba, type DadosQuadro } from "./QuadroRH";
 import {
   Users, FolderPlus, Upload, Trash2, Pencil, Check, X, Loader2, Lock, Copy, ScanFace,
-  ExternalLink, ChevronDown, ChevronRight, Search, UserPlus, Building2, Eye,
+  ExternalLink, ChevronDown, ChevronRight, Search, UserPlus, Building2, Eye, Cake,
 } from "lucide-react";
 
-interface Foto  { id: string; nome: string }
+interface Foto  { id: string; nome: string; aniversario?: string; etapa?: "tirada" | "pronto" }
 interface Setor { id: string; nome: string; fotos: Foto[] }
 interface Dados {
   usuario: { email: string; nome: string; isAdmin: boolean };
@@ -15,6 +18,8 @@ interface Dados {
   setores: Setor[];
   equipe?: string[];
   leitores?: string[];
+  organizar?: Foto[];
+  quadro?: DadosQuadro["quadro"];
 }
 
 async function acao(body: Record<string, unknown>) {
@@ -30,6 +35,7 @@ export default function AreaRHPage() {
   const [erro,    setErro]    = useState("");
   const [ocupado, setOcupado] = useState("");
   const [aviso,   setAviso]   = useState("");
+  const [aba,     setAba]     = useState<Aba>("setores");
 
   const carregar = useCallback(async () => {
     const r = await fetch("/api/rh", { cache: "no-store" });
@@ -74,9 +80,17 @@ export default function AreaRHPage() {
 
   const { area, setores, usuario } = dados;
   const totalFotos = setores.reduce((s, x) => s + x.fotos.length, 0);
+  const dadosQuadro: DadosQuadro | null = area ? {
+    area: { id: area.id, folder_id: area.folder_id },
+    setores, organizar: dados.organizar ?? [], quadro: dados.quadro ?? { pendentes: [], notas: [] },
+  } : null;
+  const ctx = {
+    acao, recarregar: carregar, avisar,
+    erro: (t: string) => { setErro(t); window.setTimeout(() => setErro(""), 6000); },
+  };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-10 lg:px-8">
+    <div className="mx-auto max-w-7xl space-y-6 px-4 py-10 lg:px-8">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="mb-1 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--accent)]">Área RH</p>
@@ -92,13 +106,26 @@ export default function AreaRHPage() {
         )}
       </header>
 
-      {aviso && <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700">{aviso}</div>}
-      {erro  && <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-600">{erro}</div>}
+      {/* Avisos flutuantes (não empurram a página) */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-24 z-[90] flex flex-col items-center gap-2 px-4 lg:bottom-8">
+        <AnimatePresence>
+          {aviso && (
+            <motion.div key="aviso" initial={{ opacity: 0, y: 20, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10 }}
+              className="rounded-full px-5 py-2.5 text-sm font-semibold text-white shadow-xl" style={{ backgroundColor: "#059669" }}>{aviso}</motion.div>
+          )}
+          {erro && (
+            <motion.div key="erro" initial={{ opacity: 0, y: 20, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10 }}
+              className="max-w-lg rounded-2xl px-5 py-2.5 text-sm font-semibold text-white shadow-xl" style={{ backgroundColor: "#DC2626" }}>{erro}</motion.div>
+          )}
+        </AnimatePresence>
+      </div>
 
       {!area ? (
         <CriarArea ocupado={!!ocupado} onCriar={() => rodar("criar", () => acao({ acao: "criar-area" }), "Área criada!")} />
       ) : (
         <>
+          {dadosQuadro && <PainelRH dados={dadosQuadro} ctx={ctx} irPara={setAba} />}
+
           <ConfigArea area={area} totalFotos={totalFotos} setores={setores} ocupado={ocupado}
             totalLiberados={dados.leitores?.length}
             onIndexar={() => rodar("indexar", async () => {
@@ -110,20 +137,37 @@ export default function AreaRHPage() {
             }, "Busca por rosto atualizando — leva alguns minutos")}
             onAviso={avisar} />
 
-          <NovoSetor ocupado={!!ocupado} onCriar={(nome) => rodar("setor", () => acao({ acao: "criar-setor", nome }), `Setor "${nome}" criado`)} />
+          <AbasRH aba={aba} setAba={setAba} contagem={{
+            setores: dados.organizar?.length ?? 0,
+            andamento: (dados.quadro?.pendentes.length ?? 0) + setores.reduce((n, x) => n + x.fotos.filter((f) => f.etapa === "tirada").length, 0),
+            lista: 0,
+          }} />
 
-          {setores.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[var(--line)] p-10 text-center text-sm text-[var(--ink-soft)]">
-              Nenhum setor ainda. Crie o primeiro acima (ex: Comercial, Financeiro, RH).
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {setores.map((s) => (
-                <SetorCard key={s.id} setor={s} onRecarregar={carregar} onErro={setErro} onAviso={avisar}
-                  onAcao={(rotulo, body, ok) => rodar(rotulo, () => acao(body), ok)} ocupado={ocupado} />
-              ))}
-            </div>
-          )}
+          <AnimatePresence mode="wait">
+            <motion.div key={aba} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.25 }}
+              className="space-y-6">
+              {dadosQuadro && aba === "setores" && <QuadroRH dados={dadosQuadro} ctx={ctx} aba="setores" />}
+              {dadosQuadro && aba === "andamento" && <QuadroRH dados={dadosQuadro} ctx={ctx} aba="andamento" />}
+              {aba === "lista" && (
+                <>
+                  <NovoSetor ocupado={!!ocupado} onCriar={(nome) => rodar("setor", () => acao({ acao: "criar-setor", nome }), `Setor "${nome}" criado`)} />
+
+                  {setores.length === 0 ? (
+                    <div className="rounded-2xl border border-dashed border-[var(--line)] p-10 text-center text-sm text-[var(--ink-soft)]">
+                      Nenhum setor ainda. Crie o primeiro acima (ex: Comercial, Financeiro, RH).
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      {setores.map((s) => (
+                        <SetorCard key={s.id} setor={s} onRecarregar={carregar} onErro={setErro} onAviso={avisar}
+                          onAcao={(rotulo, body, ok) => rodar(rotulo, () => acao(body), ok)} ocupado={ocupado} />
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </motion.div>
+          </AnimatePresence>
         </>
       )}
 
@@ -285,7 +329,7 @@ function SetorCard({ setor, ocupado, onAcao, onRecarregar, onErro, onAviso }: {
       {aberto && (
         <div className="border-t border-[var(--line)] px-5 py-4">
           <p className="mb-3 text-xs text-[var(--ink-soft)]">
-            O nome da foto é o nome do funcionário (é por ele que fica a ordem alfabética). Clique no lápis pra corrigir.
+            O nome da foto é o nome do funcionário (é por ele que fica a ordem alfabética). Clique no lápis pra corrigir o nome e colocar o aniversário.
           </p>
           {setor.fotos.length > 8 && (
             <div className="relative mb-3 max-w-xs">
@@ -310,26 +354,61 @@ function SetorCard({ setor, ocupado, onAcao, onRecarregar, onErro, onAviso }: {
 function FotoItem({ foto, onAcao }: { foto: Foto; onAcao: (rotulo: string, body: Record<string, unknown>, ok?: string) => void }) {
   const [editando, setEditando] = useState(false);
   const [nome, setNome] = useState(foto.nome);
+  const p = partes(foto.aniversario);
+  const [dia, setDia] = useState(p ? String(p.dia) : "");
+  const [mes, setMes] = useState(p ? String(p.mes) : "");
+  const hoje = ehHoje(foto.aniversario);
+
+  function salvar(e: React.FormEvent) {
+    e.preventDefault();
+    const aniversario = dia && mes ? `${mes.padStart(2, "0")}-${dia.padStart(2, "0")}` : "";
+    const body: Record<string, unknown> = { acao: "dados-foto", id: foto.id };
+    if (nome.trim() && nome !== foto.nome) body.nome = nome.trim();
+    if (aniversario !== (foto.aniversario ?? "")) body.aniversario = aniversario;
+    if (Object.keys(body).length > 2) onAcao("dados", body, "Funcionário atualizado");
+    setEditando(false);
+  }
+
   return (
-    <div className="group overflow-hidden rounded-xl border border-[var(--line)]">
+    <div className={`group overflow-hidden rounded-xl border ${hoje ? "border-amber-400 shadow-[0_0_0_3px_rgba(251,191,36,.25)]" : "border-[var(--line)]"}`}>
       <div className="relative aspect-[3/4] bg-[var(--line)]">
         <img src={`/api/thumb?id=${foto.id}&sz=300`} alt={foto.nome} loading="lazy" className="h-full w-full object-cover" />
+        {hoje && <span className="absolute left-1.5 top-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold text-[#7A4B00] shadow" style={{ backgroundColor: "#FDE68A" }}>🎂 Hoje!</span>}
         <div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 transition group-hover:opacity-100">
-          <button title="Renomear" onClick={() => setEditando(true)} className="rounded-md bg-white/90 p-1.5 text-[#0D2B4E] shadow"><Pencil size={12} /></button>
+          <button title="Editar nome e aniversário" onClick={() => setEditando(true)} className="rounded-md p-1.5 text-[#0D2B4E] shadow" style={{ backgroundColor: "rgba(255,255,255,.92)" }}><Pencil size={12} /></button>
           <button title="Apagar" onClick={() => { if (confirm(`Apagar a foto de ${foto.nome}?`)) onAcao("apagar", { acao: "apagar", id: foto.id }, "Foto apagada"); }}
-            className="rounded-md bg-white/90 p-1.5 text-red-500 shadow"><Trash2 size={12} /></button>
+            className="rounded-md p-1.5 text-red-500 shadow" style={{ backgroundColor: "rgba(255,255,255,.92)" }}><Trash2 size={12} /></button>
         </div>
       </div>
       {editando ? (
-        <form className="flex items-center gap-1 p-1.5"
-          onSubmit={e => { e.preventDefault(); if (nome.trim() && nome !== foto.nome) onAcao("renomear", { acao: "renomear-foto", id: foto.id, nome }, "Nome atualizado"); setEditando(false); }}>
-          <input autoFocus value={nome} onChange={e => setNome(e.target.value)}
-            className="min-w-0 flex-1 rounded border border-[#2E7DD1] bg-transparent px-1.5 py-1 text-xs text-[var(--ink)] focus:outline-none" />
-          <button className="text-emerald-600"><Check size={14} /></button>
-          <button type="button" onClick={() => { setNome(foto.nome); setEditando(false); }} className="text-[var(--ink-soft)]"><X size={14} /></button>
+        <form className="space-y-1.5 p-2" onSubmit={salvar}>
+          <input autoFocus value={nome} onChange={e => setNome(e.target.value)} placeholder="Nome"
+            className="w-full rounded border border-[#2E7DD1] bg-transparent px-1.5 py-1 text-xs text-[var(--ink)] focus:outline-none" />
+          <div className="flex items-center gap-1">
+            <Cake size={13} className="shrink-0 text-[var(--ink-soft)]" />
+            <select value={dia} onChange={e => setDia(e.target.value)} aria-label="Dia do aniversário"
+              className="min-w-0 flex-1 rounded border border-[var(--line)] bg-transparent px-1 py-1 text-xs text-[var(--ink)]">
+              <option value="">Dia</option>
+              {Array.from({ length: 31 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+            </select>
+            <select value={mes} onChange={e => setMes(e.target.value)} aria-label="Mês do aniversário"
+              className="min-w-0 flex-[2] rounded border border-[var(--line)] bg-transparent px-1 py-1 text-xs text-[var(--ink)]">
+              <option value="">Mês</option>
+              {MESES.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+            </select>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => { setNome(foto.nome); setEditando(false); }} className="text-[var(--ink-soft)]" title="Cancelar"><X size={14} /></button>
+            <button className="text-emerald-600" title="Salvar"><Check size={14} /></button>
+          </div>
         </form>
       ) : (
-        <p className="truncate px-2 py-1.5 text-xs font-semibold text-[var(--ink)]" title={foto.nome}>{foto.nome}</p>
+        <div className="px-2 py-1.5">
+          <p className="truncate text-xs font-semibold text-[var(--ink)]" title={foto.nome}>{foto.nome}</p>
+          <p className={`mt-0.5 flex items-center gap-1 text-[11px] ${ehEsteMes(foto.aniversario) ? "font-semibold text-amber-600" : "text-[var(--ink-soft)]"}`}>
+            <Cake size={11} /> {foto.aniversario ? fmtAniversario(foto.aniversario) : <button onClick={() => setEditando(true)} className="underline decoration-dotted">pôr aniversário</button>}
+          </p>
+        </div>
       )}
     </div>
   );

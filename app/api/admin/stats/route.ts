@@ -5,13 +5,13 @@ import { listarAtividades } from "@/lib/atividade";
 import { lerStatusFaceIndexDb } from "@/lib/face-index-db";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { lerPerfis as lerPerfisStore } from "@/lib/perfis-store";
 
 const PERFIS_PATH = path.join(process.cwd(), "data", "perfis.json");
 
 async function lerPerfis() {
   try {
-    const data = JSON.parse(await fs.readFile(PERFIS_PATH, "utf-8"));
-    return Array.isArray(data) ? data : [];
+    return await lerPerfisStore();
   } catch {
     return [];
   }

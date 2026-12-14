@@ -194,13 +194,13 @@ export async function listarSubpastas(folderId: string, accessToken: string): Pr
 }
 
 /** Todas as imagens de uma pasta (com paginação), sem filtrar nomes. */
-export async function listarImagens(folderId: string, accessToken: string): Promise<{ id: string; name: string }[]> {
-  const todas: { id: string; name: string }[] = [];
+export async function listarImagens(folderId: string, accessToken: string): Promise<{ id: string; name: string; appProperties?: Record<string, string> }[]> {
+  const todas: { id: string; name: string; appProperties?: Record<string, string> }[] = [];
   let pageToken: string | undefined;
   do {
     const params = new URLSearchParams({
       q: `'${folderId}' in parents and mimeType contains 'image/' and trashed = false and not name contains '_banner_'`,
-      fields: "nextPageToken, files(id,name)",
+      fields: "nextPageToken, files(id,name,appProperties)",
       pageSize: "1000",
     });
     if (pageToken) params.set("pageToken", pageToken);
@@ -253,6 +253,26 @@ export async function renomearArquivo(fileId: string, nome: string, accessToken:
     body: JSON.stringify({ name: nome }),
   });
   if (!res.ok) throw new Error(`Drive rename error: ${res.status}`);
+}
+
+/** Grava propriedades do app no arquivo (ex.: aniversário do funcionário). Valor null apaga. */
+export async function definirPropriedades(fileId: string, props: Record<string, string | null>, accessToken: string): Promise<void> {
+  const res = await fetch(`${DRIVE_API}/files/${fileId}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ appProperties: props }),
+  });
+  if (!res.ok) throw new Error(`Drive appProperties error: ${res.status}`);
+}
+
+/** Move um arquivo de uma pasta para outra. */
+export async function moverArquivo(fileId: string, de: string, para: string, accessToken: string): Promise<void> {
+  const res = await fetch(`${DRIVE_API}/files/${fileId}?addParents=${para}&removeParents=${de}&fields=id`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: "{}",
+  });
+  if (!res.ok) throw new Error(`Drive move error: ${res.status}`);
 }
 
 /** Move pra lixeira do Drive (dá pra recuperar por 30 dias). */

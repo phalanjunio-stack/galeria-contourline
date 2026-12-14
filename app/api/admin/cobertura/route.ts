@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { auth } from "@/auth";
 import { lerEventosLocal } from "@/lib/eventos-cache";
+import { lerPerfis as lerPerfisStore } from "@/lib/perfis-store";
 
 /** Diagnóstico: por que um visitante não encontra as próprias fotos.
  *  Lê o que a indexação já gravou em data/descritores/{folderId}/ e cruza
@@ -93,7 +94,7 @@ export async function GET() {
   }
 
   const eventos = lerEventosLocal();
-  const perfis = (await lerJson<Perfil[]>(PERFIS)) ?? [];
+  const perfis = (await lerPerfisStore().catch(() => [])) as unknown as Perfil[];
 
   // email -> { nome do evento -> nº de fotos }
   const porPerfil = new Map<string, Map<string, number>>();
