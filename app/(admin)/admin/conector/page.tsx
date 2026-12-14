@@ -10,11 +10,12 @@ const EXEMPLOS = [
   "O aniversário da Camila é 12 de março — cadastra pra mim.",
   "Lista todos os eventos de 2026 com o número de fotos.",
   "Fixa um lembrete no painel do RH: fotografar o time novo na sexta.",
+  "Quem são as fotos DSC sem nome? Sugere pelo rosto.",
 ];
 
 const FERRAMENTAS = [
   ["Eventos", "listar eventos, datas, locais e número de fotos"],
-  ["Área RH", "resumo, listar pessoas, aniversariantes, mover de setor, aniversário, renomear, andamento, criar setor, pessoas sem foto, anotações"],
+  ["Área RH", "resumo, listar pessoas, aniversariantes, mover de setor, aniversário, renomear, andamento, criar setor, pessoas sem foto, anotações e sugerir nomes de fotos sem nome pelo reconhecimento facial do site"],
   ["Usuários", "resumo de cadastros e busca por nome/e-mail (sem selfies nem dados faciais)"],
   ["Banco SQL", "consultas só de leitura (quando o banco estiver ligado)"],
 ];

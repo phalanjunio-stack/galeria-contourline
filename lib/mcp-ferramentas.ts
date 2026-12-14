@@ -4,7 +4,7 @@
  */
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
-import { moverArquivo, definirPropriedades, renomearArquivo, criarPasta } from "@/lib/drive";
+import { moverArquivo, definirPropriedades, renomearArquivo, criarPasta, lerArquivoOculto } from "@/lib/drive";
 import {
   tokenServidor, lerIndice, acharArea, lerSetores, lerOrganizar, lerQuadro, salvarQuadro,
   sincronizarArea, nomeArquivo, type FotoRH,
@@ -267,6 +267,66 @@ export function registrarFerramentas(server: McpServer) {
     await salvarQuadro(ctx.area, q, ctx.token);
     await log("mcp.rh.anotacao", { texto: t });
     return texto("Anotação fixada no painel do RH.");
+  }));
+
+  server.registerTool("rh_sugerir_nomes", {
+    title: "Sugerir nomes pelas fotos (reconhecimento facial do site)",
+    description:
+      "Compara o rosto das fotos SEM NOME (ex.: \"Dsc 7198\", \"Whatsapp Image…\") com as fotos já nomeadas da Área RH, " +
+      "usando o reconhecimento facial do próprio site, e sugere quem é cada uma com o grau de confiança. Não altera nada: " +
+      "depois de o usuário confirmar, use rh_renomear_pessoa. Também aponta fotos nomeadas que parecem ser a mesma pessoa (duplicadas).",
+    inputSchema: z.object({ incluir_duplicadas: z.boolean().optional().describe("Também procurar fotos nomeadas que parecem a mesma pessoa") }),
+    annotations: { readOnlyHint: true },
+  }, async ({ incluir_duplicadas }) => seguro(async () => {
+    const ctx = await lerRH();
+    const arquivo = `_desc_${ctx.area.id}.json`;
+    type Desc = { fotoId: string; rostos: { descriptor: number[] }[] };
+    const dados = (await lerArquivoOculto<Desc[]>(ctx.area.folder_id, arquivo, ctx.token).catch(() => null))
+      ?? (await lerArquivoOculto<Desc[]>(process.env.DRIVE_ROOT_FOLDER_ID ?? "", arquivo, ctx.token).catch(() => null));
+    if (!dados?.length) {
+      return erro("Os rostos das fotos dos funcionários ainda não foram lidos. Peça ao RH/admin para abrir a Área RH e clicar em " +
+        "\"Atualizar busca por rosto\" (leva alguns minutos); depois rode esta ferramenta de novo.");
+    }
+    const rostos = new Map(dados.map((d) => [d.fotoId, d.rostos.map((r) => r.descriptor).filter((v) => Array.isArray(v) && v.length === 128)]));
+    const dist = (a: number[], b: number[]) => { let s = 0; for (let i = 0; i < 128; i++) { const x = a[i] - b[i]; s += x * x; } return Math.sqrt(s); };
+    const semNome = (n: string) => /^(dsc|img|whatsapp|photo|foto|captura)\b/i.test(norm(n));
+    const nomeadas = ctx.pessoas.filter((p) => !semNome(p.nome) && rostos.get(p.id)?.length);
+    const nivel = (d: number) => (d < 0.4 ? "alta" : d < 0.48 ? "provável" : d < 0.55 ? "incerta" : null);
+
+    const melhores = (p: PessoaRH, candidatas: PessoaRH[]) => {
+      const meus = rostos.get(p.id) ?? [];
+      return candidatas.filter((c) => c.id !== p.id).map((c) => {
+        let m = Infinity;
+        for (const a of meus) for (const b of rostos.get(c.id) ?? []) m = Math.min(m, dist(a, b));
+        return { c, d: m };
+      }).sort((x, y) => x.d - y.d);
+    };
+
+    const sugestoes = ctx.pessoas.filter((p) => semNome(p.nome)).map((p) => {
+      const meus = rostos.get(p.id) ?? [];
+      if (!meus.length) return { foto: p.nome, id: p.id, setor: p.setor, sugestao: null, motivo: "rosto não lido (atualize a busca por rosto)" };
+      const top = melhores(p, nomeadas).slice(0, 3).filter((x) => nivel(x.d));
+      return {
+        foto: p.nome, id: p.id, setor: p.setor, rostos_na_foto: meus.length,
+        sugestao: top[0] ? { nome: top[0].c.nome, confianca: nivel(top[0].d), distancia: +top[0].d.toFixed(3) } : null,
+        outras: top.slice(1).map((x) => ({ nome: x.c.nome, confianca: nivel(x.d), distancia: +x.d.toFixed(3) })),
+        ...(top.length ? {} : { motivo: "ninguém parecido entre as fotos nomeadas (pode ser pessoa nova)" }),
+      };
+    });
+
+    const duplicadas: { a: string; b: string; confianca: string | null; distancia: number }[] = [];
+    if (incluir_duplicadas) {
+      for (let i = 0; i < nomeadas.length; i++) for (let j = i + 1; j < nomeadas.length; j++) {
+        let m = Infinity;
+        for (const a of rostos.get(nomeadas[i].id)!) for (const b of rostos.get(nomeadas[j].id)!) m = Math.min(m, dist(a, b));
+        if (m < 0.4) duplicadas.push({ a: `${nomeadas[i].nome} (${nomeadas[i].setor})`, b: `${nomeadas[j].nome} (${nomeadas[j].setor})`, confianca: nivel(m), distancia: +m.toFixed(3) });
+      }
+    }
+    return json({
+      fotos_com_rosto_lido: rostos.size, fotos_sem_nome: sugestoes.length,
+      aviso: "Sugestões automáticas — confirme com o usuário antes de renomear (confiança alta < 0,40; provável < 0,48).",
+      sugestoes, ...(incluir_duplicadas ? { possiveis_duplicadas: duplicadas } : {}),
+    });
   }));
 
   /* ── Usuários do site ───────────────────────────────────── */
