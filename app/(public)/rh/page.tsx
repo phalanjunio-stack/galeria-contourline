@@ -159,7 +159,7 @@ export default function AreaRHPage() {
                   ) : (
                     <div className="space-y-4">
                       {setores.map((s) => (
-                        <SetorCard key={s.id} setor={s} onRecarregar={carregar} onErro={setErro} onAviso={avisar}
+                        <SetorCard key={s.id} setor={s} destinos={[{ id: area.folder_id, nome: "A organizar" }, ...setores.map((x) => ({ id: x.id, nome: x.nome }))]} onRecarregar={carregar} onErro={setErro} onAviso={avisar}
                           onAcao={(rotulo, body, ok) => rodar(rotulo, () => acao(body), ok)} ocupado={ocupado} />
                       ))}
                     </div>
@@ -263,8 +263,8 @@ function NovoSetor({ ocupado, onCriar }: { ocupado: boolean; onCriar: (nome: str
 }
 
 /* ── Setor: fotos em ordem alfabética, enviar, renomear, apagar ─ */
-function SetorCard({ setor, ocupado, onAcao, onRecarregar, onErro, onAviso }: {
-  setor: Setor; ocupado: string;
+function SetorCard({ setor, destinos, ocupado, onAcao, onRecarregar, onErro, onAviso }: {
+  setor: Setor; destinos: { id: string; nome: string }[]; ocupado: string;
   onAcao: (rotulo: string, body: Record<string, unknown>, ok?: string) => void;
   onRecarregar: () => Promise<void>; onErro: (e: string) => void; onAviso: (t: string) => void;
 }) {
@@ -342,7 +342,7 @@ function SetorCard({ setor, ocupado, onAcao, onRecarregar, onErro, onAviso }: {
             <p className="py-6 text-center text-sm text-[var(--ink-soft)]">Nenhuma foto. Use “Enviar fotos”.</p>
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-              {fotos.map(f => <FotoItem key={f.id} foto={f} onAcao={onAcao} />)}
+              {fotos.map(f => <FotoItem key={f.id} foto={f} setorId={setor.id} destinos={destinos} onAcao={onAcao} />)}
             </div>
           )}
         </div>
@@ -351,7 +351,11 @@ function SetorCard({ setor, ocupado, onAcao, onRecarregar, onErro, onAviso }: {
   );
 }
 
-function FotoItem({ foto, onAcao }: { foto: Foto; onAcao: (rotulo: string, body: Record<string, unknown>, ok?: string) => void }) {
+function FotoItem({ foto, setorId, destinos, onAcao }: {
+  foto: Foto; setorId: string; destinos: { id: string; nome: string }[];
+  onAcao: (rotulo: string, body: Record<string, unknown>, ok?: string) => void;
+}) {
+  const [destino, setDestino] = useState(setorId);
   const [editando, setEditando] = useState(false);
   const [nome, setNome] = useState(foto.nome);
   const p = partes(foto.aniversario);
@@ -366,6 +370,9 @@ function FotoItem({ foto, onAcao }: { foto: Foto; onAcao: (rotulo: string, body:
     if (nome.trim() && nome !== foto.nome) body.nome = nome.trim();
     if (aniversario !== (foto.aniversario ?? "")) body.aniversario = aniversario;
     if (Object.keys(body).length > 2) onAcao("dados", body, "Funcionário atualizado");
+    if (destino !== setorId) {
+      onAcao("mover", { acao: "mover", id: foto.id, para: destino }, `${foto.nome} → ${destinos.find((d) => d.id === destino)?.nome ?? "setor"}`);
+    }
     setEditando(false);
   }
 
@@ -397,8 +404,12 @@ function FotoItem({ foto, onAcao }: { foto: Foto; onAcao: (rotulo: string, body:
               {MESES.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
             </select>
           </div>
+          <select value={destino} onChange={e => setDestino(e.target.value)} aria-label="Setor"
+            className="w-full rounded border border-[var(--line)] bg-[var(--card-bg)] px-1 py-1 text-xs text-[var(--ink)]">
+            {destinos.map((d) => <option key={d.id} value={d.id}>{d.id === setorId ? `Setor: ${d.nome}` : `Mover para ${d.nome}`}</option>)}
+          </select>
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => { setNome(foto.nome); setEditando(false); }} className="text-[var(--ink-soft)]" title="Cancelar"><X size={14} /></button>
+            <button type="button" onClick={() => { setNome(foto.nome); setDestino(setorId); setEditando(false); }} className="text-[var(--ink-soft)]" title="Cancelar"><X size={14} /></button>
             <button className="text-emerald-600" title="Salvar"><Check size={14} /></button>
           </div>
         </form>

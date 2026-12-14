@@ -7,7 +7,7 @@ import {
   LayoutDashboard, Calendar, Image as ImgIcon,
   HardDrive, Users, Settings, LogOut, ScanFace, Activity, Server, MessageCircle,
   Menu, X, Cpu, Target,
-  Database,
+  Database, Bot,
 } from "lucide-react";
 
 const navItems = [
@@ -21,6 +21,7 @@ const navItems = [
   { href: "/admin/reconhecimento",   label: "Indexar + notificar", icon: ScanFace },
   { href: "/admin/usuarios",         label: "Usuários",          icon: Users },
   { href: "/admin/banco",            label: "Banco SQL",         icon: Database },
+  { href: "/admin/conector",         label: "Conector IA",       icon: Bot },
   { href: "/admin/atividade",        label: "Atividade",         icon: Activity },
   { href: "/admin/sistema",          label: "Sistema",           icon: Server },
   { href: "/admin/config",           label: "Configurações",     icon: Settings },
