@@ -230,7 +230,11 @@ export default function Footer() {
             <Lock size={12} />
             Sistema interno para acesso a fotos de eventos.
           </span>
-          <span>© {new Date().getFullYear()} Contourline. Todos os direitos reservados.</span>
+          <span className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+            <Link href="/privacidade" className="hover:text-white/80 transition">Privacidade</Link>
+            <Link href="/termos" className="hover:text-white/80 transition">Termos de uso</Link>
+            <span>© {new Date().getFullYear()} Contourline. Todos os direitos reservados.</span>
+          </span>
         </div>
       </div>
     </footer>

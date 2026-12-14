@@ -23,7 +23,8 @@ function FotosConteudo() {
     // Decodifica o token
     let decoded: { email: string; eventoSlug: string; ts: number };
     try {
-      const json = atob(token.replace(/-/g, "+").replace(/_/g, "/"));
+      // token = payload.assinatura — a assinatura é conferida no servidor (/api/perfil?t=)
+      const json = atob(token.split(".")[0].replace(/-/g, "+").replace(/_/g, "/"));
       const obj  = JSON.parse(json);
       decoded    = { email: obj.e, eventoSlug: obj.s, ts: obj.t };
     } catch {
@@ -47,7 +48,7 @@ function FotosConteudo() {
 
     try {
       // 1. Carrega descriptor do perfil
-      const perfilRes = await fetch(`/api/perfil?email=${encodeURIComponent(emailUsuario)}`);
+      const perfilRes = await fetch(`/api/perfil?email=${encodeURIComponent(emailUsuario)}&t=${encodeURIComponent(token)}`);
       const perfil    = perfilRes.ok ? await perfilRes.json() : null;
       if (!perfil?.descriptor) { setEstado("erro"); return; }
 

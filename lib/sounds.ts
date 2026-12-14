@@ -77,7 +77,10 @@ function makeNoiseBuffer(ac: AudioContext, durationMs: number): AudioBuffer {
 }
 
 export type SwooshKind = "open" | "close";
-export type SoundKind  = SwooshKind | "whoosh" | "snap" | "ding" | "tap" | "chatOpen" | "chatClose";
+export type SoundKind  = SwooshKind | "whoosh" | "snap" | "ding" | "tap" | "chatOpen" | "chatClose" | "hover";
+
+// hover dispara a cada entrada de mouse — sem throttle vira ruído branco.
+let hoverThrottle = 0;
 
 // Helper local — nota com envelope suave (ataque + decay exponencial)
 function _envNote(
@@ -277,6 +280,16 @@ export function playSound(kind: SoundKind) {
     case "chatClose": {
       _envNote(ac, "sine",  600, now,        0.20, 0.28, 0.012, 300);
       _envNote(ac, "sine", 1200, now + 0.02, 0.10, 0.05, 0.006);
+      break;
+    }
+
+    // ── hover: faísca curtíssima de dois tons (Sol6 + oitava) ───────────────
+    case "hover": {
+      const t = Date.now();
+      if (t - hoverThrottle < 80) return;
+      hoverThrottle = t;
+      _envNote(ac, "sine", 1568, now,         0.10, 0.10, 0.006);
+      _envNote(ac, "sine", 3136, now + 0.004, 0.06, 0.04, 0.004);
       break;
     }
   }

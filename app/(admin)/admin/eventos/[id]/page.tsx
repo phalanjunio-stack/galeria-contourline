@@ -37,7 +37,9 @@ export default function EditarEventoPage({ params }: { params: Promise<{ id: str
     banner_id: "" as string, banner_position: "center right",
     auto_dias_por_data: false,
     reconhecimento_facial: true, download_liberado: true,
+    oculto: false, senha: "",
   });
+  const [linkCopiado, setLinkCopiado] = useState(false);
   const [bannerUploading, setBannerUploading] = useState(false);
   const [bannerErro, setBannerErro] = useState("");
   const [tags, setTags] = useState<string[]>([]);
@@ -106,6 +108,8 @@ export default function EditarEventoPage({ params }: { params: Promise<{ id: str
           auto_dias_por_data: atual.auto_dias_por_data ?? false,
           reconhecimento_facial: atual.reconhecimento_facial ?? true,
           download_liberado: atual.download_liberado ?? true,
+          oculto: atual.oculto ?? false,
+          senha: atual.senha ?? "",
         });
         setTags(Array.isArray(atual.tags) ? atual.tags : []);
         setDias(Array.isArray(atual.dias) ? atual.dias : []);
@@ -214,6 +218,8 @@ export default function EditarEventoPage({ params }: { params: Promise<{ id: str
           auto_dias_por_data: form.auto_dias_por_data,
           reconhecimento_facial: form.reconhecimento_facial,
           download_liberado: form.download_liberado,
+          oculto: form.oculto,
+          senha: form.oculto && form.senha.trim() ? form.senha.trim() : undefined,
           // Modo automatico: NAO persiste os dias computados (sao efemeros) — só os overrides.
           // Modo manual: persiste os dias configurados.
           dias: form.auto_dias_por_data
@@ -708,6 +714,34 @@ export default function EditarEventoPage({ params }: { params: Promise<{ id: str
               <ToggleRow label="Download liberado" hint="Usuários podem baixar suas fotos em alta resolução"
                 value={form.download_liberado}
                 onClick={() => setForm({ ...form, download_liberado: !form.download_liberado })} />
+              <ToggleRow label="Evento oculto" hint="Não aparece na galeria, na home nem na busca. Só abre pelo link direto."
+                value={form.oculto}
+                onClick={() => setForm({ ...form, oculto: !form.oculto })} />
+              {form.oculto && (
+                <div className="rounded-[10px] border border-[#bfd0ec] bg-[#f7fbff] px-4 py-3 space-y-3">
+                  <label className="block">
+                    <span className="block text-sm font-extrabold text-[#061844]">Senha de acesso</span>
+                    <span className="block text-xs text-[#415d86] mt-0.5">Quem abrir o link precisa digitar. Deixe vazio pra abrir só com o link.</span>
+                    <input type="text" value={form.senha} onChange={e => setForm({ ...form, senha: e.target.value })}
+                      placeholder="ex: contour2026"
+                      className="mt-2 w-full rounded-lg border border-[#bfd0ec] bg-white px-3 py-2 text-sm text-[#061844] focus:border-[#145dff] focus:outline-none" />
+                  </label>
+                  <div>
+                    <span className="block text-xs font-bold text-[#415d86] mb-1">Link pra enviar</span>
+                    <div className="flex gap-2">
+                      <code className="flex-1 min-w-0 truncate rounded-lg bg-white border border-[#bfd0ec] px-3 py-2 text-xs text-[#061844]">
+                        {typeof window !== "undefined" ? window.location.origin : ""}/eventos/{id}
+                      </code>
+                      <button type="button"
+                        onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/eventos/${id}`); setLinkCopiado(true); window.setTimeout(() => setLinkCopiado(false), 1600); }}
+                        className="shrink-0 rounded-lg bg-[#145dff] px-3 py-2 text-xs font-bold text-white">
+                        {linkCopiado ? "Copiado!" : "Copiar"}
+                      </button>
+                    </div>
+                    <span className="block text-[11px] text-[#415d86] mt-1">Salve o evento antes de enviar o link.</span>
+                  </div>
+                </div>
+              )}
             </div>
           </section>
         </div>

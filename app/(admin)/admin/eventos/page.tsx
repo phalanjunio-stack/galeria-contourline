@@ -92,7 +92,10 @@ export default function AdminEventosPage() {
                         <Camera size={15} className="text-white" />
                       </div>
                       <div className="min-w-0">
-                        <span className="block truncate font-semibold text-[#0D2B4E] text-sm">{e.nome}</span>
+                        <span className="block truncate font-semibold text-[#0D2B4E] text-sm">
+                          {e.nome}
+                          {e.oculto && <span className="ml-2 inline-block rounded-full bg-amber-100 px-2 py-0.5 align-middle text-[10px] font-bold uppercase text-amber-700">Oculto{e.senha ? " · senha" : ""}</span>}
+                        </span>
                         <div className="mt-1 flex flex-wrap gap-1">
                           {e.categoria && (
                             <span className="rounded-full bg-[#EFF5FF] px-2 py-0.5 text-[10px] font-semibold text-[#1A4A80]">

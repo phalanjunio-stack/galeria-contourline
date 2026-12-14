@@ -59,6 +59,19 @@ export interface EventoItem {
   criado_em: string;
   /** Quantas pessoas distintas a IA achou — derivado de _matches_{id}.json em runtime. */
   pessoas_encontradas?: number;
+  /** Evento oculto: não aparece em listas, home, rodapé nem na busca geral.
+   *  Só abre pelo link direto (/eventos/{id}-{slug}) e, se tiver senha, depois de digitá-la. */
+  oculto?: boolean;
+  /** Senha do evento oculto. Nunca sai do servidor pra quem não é admin. */
+  senha?: string;
+  /** "funcionarios" = área de fotos dos funcionários (gerida pela Área RH).
+   *  Os "dias" viram setores (uma subpasta por setor, em ordem alfabética). */
+  tipo?: "funcionarios";
+}
+
+function semSenha(ev: EventoItem): EventoItem {
+  const { senha: _senha, ...resto } = ev;
+  return { ...resto, oculto: ev.oculto, ...(ev.senha ? { tem_senha: true } : {}) } as EventoItem;
 }
 
 // Tenta ler do Drive; se falhar usa cache local
@@ -216,13 +229,57 @@ async function contarPessoas(eventoId: string, folderId: string, token: string):
 }
 
 // GET /api/eventos — público, sem necessidade de login
-export async function GET() {
+//   ?oculto={slug} + header x-evento-senha → devolve só aquele evento oculto (se a senha bater)
+export async function GET(req: NextRequest) {
   const session = await auth();
+  const ehAdmin = !!session?.user?.isAdmin;
+  // Eventos ocultos só aparecem nas listas do painel admin — no site público (mesmo logado
+  // como admin) continuam escondidos, igual pra todo mundo.
+  let doPainel = false;
+  try { doPainel = new URL(req.headers.get("referer") ?? "").pathname.startsWith("/admin"); } catch {}
   // Usa token da sessão se disponível, senão usa token do .env ou cache local
-  const eventos = await lerEventos(session?.accessToken);
+  const todos = await lerEventos(session?.accessToken);
+
+  const slugOculto = req.nextUrl.searchParams.get("oculto");
+  if (slugOculto) {
+    const ev = todos.find((e) => e.oculto && (e.id === slugOculto || slugOculto.startsWith(`${e.id}-`)));
+    if (!ev) return NextResponse.json({ error: "Evento não encontrado" }, { status: 404 });
+    // Fotos dos funcionários: login Google + e-mail liberado pelo admin (senha não vale)
+    if (ev.tipo === "funcionarios") {
+      const { podeVerArea } = await import("@/lib/area-rh");
+      const v = await podeVerArea();
+      if (!v.ok) {
+        return NextResponse.json(
+          { error: "restrito", restrito: v.motivo, nome: ev.nome, email: v.email },
+          { status: v.motivo === "login" ? 401 : 403 },
+        );
+      }
+    }
+    const senha = req.headers.get("x-evento-senha") ?? "";
+    if (!ehAdmin && ev.tipo !== "funcionarios" && ev.senha && senha !== ev.senha) {
+      return NextResponse.json({ error: "senha", precisaSenha: true, nome: ev.nome }, { status: 401 });
+    }
+    const unico = [semSenha(ev)];
+    await enriquecer(unico, session?.accessToken);
+    return NextResponse.json(unico[0], { headers: { "Cache-Control": "no-store" } });
+  }
+
+  // Visitantes não veem eventos ocultos nem senhas; admin vê tudo
+  const eventos = ehAdmin && doPainel ? todos : todos.filter((e) => !e.oculto).map(semSenha);
+  await enriquecer(eventos, session?.accessToken);
+
+  return NextResponse.json(eventos, {
+    headers: {
+      "Cache-Control": "no-store, must-revalidate",
+      "Pragma": "no-cache",
+    },
+  });
+}
+
+async function enriquecer(eventos: EventoItem[], sessionToken?: string) {
 
   // Enriquece com contagem real de pessoas (paralelo + cache 60s)
-  const token = (await getAccessTokenFromEnv()) ?? session?.accessToken;
+  const token = (await getAccessTokenFromEnv()) ?? sessionToken;
   if (token) {
     await Promise.all(eventos.map(async (ev) => {
       if (!ev.folder_id) return;
@@ -237,13 +294,6 @@ export async function GET() {
       }
     }));
   }
-
-  return NextResponse.json(eventos, {
-    headers: {
-      "Cache-Control": "no-store, must-revalidate",
-      "Pragma": "no-cache",
-    },
-  });
 }
 
 // POST /api/eventos → cria novo evento
@@ -271,6 +321,8 @@ export async function POST(req: NextRequest) {
       folder_id:             body.folder_id ?? "",
       total_fotos:           0,
       dias:                  Array.isArray(body.dias) ? body.dias : undefined,
+      oculto:                !!body.oculto,
+      senha:                 body.senha ? String(body.senha) : undefined,
       criado_em:             body.criado_em ?? new Date().toISOString(),
     };
 

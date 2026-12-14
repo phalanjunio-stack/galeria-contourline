@@ -9,7 +9,7 @@ import {
 import type { ReindexFlag } from "@/app/api/indexacao/flags/route";
 import { fetchDescritores, invalidarDescritoresCache } from "@/lib/descritoresCache";
 import { clusterizar, type FaceDetection } from "@/lib/clustering";
-import { lerRecognitionThresholdLocal } from "@/lib/recognition-thresholds";
+import { lerRecognitionThresholdLocal, classificarDistancia, ZONA_DUVIDA_MAX } from "@/lib/recognition-thresholds";
 
 // Tipos locais (evita importar de rotas de API)
 interface EventoItem {
@@ -457,6 +457,10 @@ export default function ReconhecimentoPage() {
       const THRESHOLD = lerRecognitionThresholdLocal("admin");
       // Pra cada perfil, usa TODAS as selfies cadastradas (não só a primeira).
       // Mais selfies = mais ângulos/iluminações cobertos = melhor recall.
+      //
+      // O matcher roda até ZONA_DUVIDA_MAX, não até THRESHOLD: assim ele devolve
+      // também os quase-matches, que classificamos abaixo em "certo" e "dúvida"
+      // em vez de jogar fora. Acima de ZONA_DUVIDA_MAX ele retorna "unknown".
       const matcher = perfisValidos.length > 0
         ? new faceapi.FaceMatcher(
             perfisValidos.map(p => {
@@ -465,7 +469,7 @@ export default function ReconhecimentoPage() {
                 .map(d => new Float32Array(d));
               return new faceapi.LabeledFaceDescriptors(p.email, todos);
             }),
-            THRESHOLD
+            ZONA_DUVIDA_MAX
           )
         : null;
 
@@ -473,6 +477,9 @@ export default function ReconhecimentoPage() {
       setFase("processando");
       const indexFotos: FotoDescritores[] = [];
       const matchMap = new Map<string, { nome: string; fotosIds: Set<string>; thumbUrl?: string }>();
+      // Zona de dúvida: foto → menor distância vista, pra ordenar as sugestões
+      // da mais provável pra menos. Uma foto confirmada sai daqui.
+      const duvidaMap = new Map<string, { nome: string; fotos: Map<string, number> }>();
 
       const LOTE = 4;
       const SAVE_A_CADA_LOTES = 8;   // salva no Drive a cada 8 lotes (~32 fotos)
@@ -501,10 +508,22 @@ export default function ReconhecimentoPage() {
                 const best = matcher.findBestMatch(det.descriptor);
                 if (best.label === "unknown") continue;
                 const perfil = perfisValidos.find(p => p.email === best.label);
-                if (!matchMap.has(best.label)) {
-                  matchMap.set(best.label, { nome: perfil?.nome ?? best.label, fotosIds: new Set([foto.id]), thumbUrl: `/api/thumb?id=${foto.id}&sz=120` });
+                const nome = perfil?.nome ?? best.label;
+
+                if (classificarDistancia(best.distance, THRESHOLD) === "certo") {
+                  if (!matchMap.has(best.label)) {
+                    matchMap.set(best.label, { nome, fotosIds: new Set([foto.id]), thumbUrl: `/api/thumb?id=${foto.id}&sz=120` });
+                  } else {
+                    matchMap.get(best.label)!.fotosIds.add(foto.id);
+                  }
                 } else {
-                  matchMap.get(best.label)!.fotosIds.add(foto.id);
+                  // Zona de dúvida — vira sugestão "você é esta pessoa?"
+                  const atual = duvidaMap.get(best.label) ?? { nome, fotos: new Map<string, number>() };
+                  const anterior = atual.fotos.get(foto.id);
+                  if (anterior === undefined || best.distance < anterior) {
+                    atual.fotos.set(foto.id, best.distance);
+                  }
+                  duvidaMap.set(best.label, atual);
                 }
               }
             }
@@ -537,6 +556,18 @@ export default function ReconhecimentoPage() {
         email, nome: d.nome, fotosIds: Array.from(d.fotosIds), thumbUrl: d.thumbUrl,
       }));
 
+      // Sugestões: ordenadas da mais provável pra menos, sem repetir o que já é certo.
+      const sugestoes = Array.from(duvidaMap.entries())
+        .map(([email, d]) => {
+          const jaCertas = matchMap.get(email)?.fotosIds;
+          const fotos = Array.from(d.fotos.entries())
+            .filter(([fotoId]) => !jaCertas?.has(fotoId))
+            .sort((a, b) => a[1] - b[1])
+            .map(([fotoId, distancia]) => ({ fotoId, distancia }));
+          return { email, nome: d.nome, fotos };
+        })
+        .filter(s => s.fotos.length > 0);
+
       // ─── Clustering: agrupa rostos parecidos em "pessoas únicas" ───
       // Roda em todos os rostos detectados. Resultado: lista pequena de "pessoas"
       // que torna o match de usuário 10x+ mais rápido.
@@ -566,6 +597,7 @@ export default function ReconhecimentoPage() {
             totalFotos: indexFinal.length,
             fotosComRosto: indexFinal.length,
             usuarios: usuariosMatch,
+            sugestoes,
           }),
         }),
         // Salva clusters de pessoas detectadas — usado pelo /cadastrar-rosto e /resultado

@@ -8,6 +8,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { PerfilUsuario } from "@/app/api/perfil/route";
 import { registrarAtividade } from "@/lib/atividade";
+import { acessoRH } from "@/lib/area-rh";
 
 const ROOT = process.env.DRIVE_ROOT_FOLDER_ID!;
 const PERFIS_PATH = path.join(process.cwd(), "data", "perfis.json");
@@ -34,7 +35,9 @@ async function lerTodosPerfis(): Promise<PerfilUsuario[]> {
 
 export async function POST(req: NextRequest) {
   const session = await auth();
-  if (!session?.user?.isAdmin) {
+  // Admin indexa qualquer evento; equipe do RH só a área de funcionários (conferido abaixo)
+  const rh = session?.user?.isAdmin ? null : await acessoRH();
+  if (!session?.user?.isAdmin && !rh) {
     return NextResponse.json({ error: "Nao autorizado" }, { status: 401 });
   }
 
@@ -47,7 +50,14 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const { eventoId, eventoNome, folderId } = await req.json();
+  const { eventoId, eventoNome, folderId, folderIds } = await req.json();
+  if (rh) {
+    const { tokenServidor, lerIndice, acharArea } = await import("@/lib/area-rh");
+    const area = acharArea(await lerIndice(await tokenServidor()));
+    if (!area || area.id !== eventoId) {
+      return NextResponse.json({ error: "Nao autorizado" }, { status: 401 });
+    }
+  }
   if (!eventoId || !folderId) {
     return NextResponse.json(
       { error: "Faltam eventoId/folderId" },
@@ -88,6 +98,8 @@ export async function POST(req: NextRequest) {
       eventoId,
       eventoNome: eventoNome || eventoId,
       folderId,
+      // Várias pastas no mesmo evento (ex: setores da área de funcionários)
+      ...(Array.isArray(folderIds) && folderIds.length ? { folderIds } : {}),
       perfis: perfisComDesc,
     }),
   });
@@ -103,8 +115,8 @@ export async function POST(req: NextRequest) {
   const data = await res.json();
   await registrarAtividade({
     tipo: "indexacao.iniciada",
-    email: session.user.email ?? undefined,
-    nome: session.user.name ?? undefined,
+    email: session?.user?.email ?? undefined,
+    nome: session?.user?.name ?? undefined,
     detalhes: { evento: eventoNome || eventoId, eventoId, jobId: data.jobId, perfis: perfisComDesc.length },
   });
   return NextResponse.json({

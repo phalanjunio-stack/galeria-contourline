@@ -2,6 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth, getAccessTokenFromEnv } from "@/auth";
 import { lerArquivoOculto, salvarArquivoOculto, deletarArquivoOculto } from "@/lib/drive";
 import { registrarAtividade } from "@/lib/atividade";
+import { verificarAcesso, lerPerfilLocal, mensagemRecusa } from "@/lib/posse";
+import type { Session } from "next-auth";
+
+/** Admin, sessão Google do próprio e-mail, ou o aparelho dono do perfil simples. */
+function recusar(req: NextRequest, session: Session | null, email: string): NextResponse | null {
+  const acesso = verificarAcesso(req, session, email, lerPerfilLocal(email));
+  if (acesso.ok) return null;
+  return NextResponse.json({ error: mensagemRecusa(acesso.motivo), protegido: true }, { status: 403 });
+}
 
 const ROOT = process.env.DRIVE_ROOT_FOLDER_ID!;
 
@@ -29,6 +38,7 @@ export async function GET(req: NextRequest) {
   if (!email) return NextResponse.json(null);
 
   const session = await auth();
+  if (recusar(req, session, email)) return NextResponse.json(null);
   const token   = (await getAccessTokenFromEnv()) ?? session?.accessToken;
   if (!token) return NextResponse.json(null);
 
@@ -47,8 +57,7 @@ export async function GET(req: NextRequest) {
  * Body: { email, eventoId, eventoNome, fotoIds[], processadoEm, merge? }
  *
  * Autorização: admin pode gravar pra qualquer email; usuário Google só pra
- * o próprio email da sessão; simples (sem sessão) é confiado — pode gravar
- * pro email que indicar (mesmo modelo do resto do app).
+ * o próprio email da sessão; simples só do aparelho dono do perfil (lib/posse).
  */
 export async function PUT(req: NextRequest) {
   const session = await auth();
@@ -61,13 +70,13 @@ export async function PUT(req: NextRequest) {
   const { email, eventoId, eventoNome, fotoIds, processadoEm, merge } = body;
   if (!email || !eventoId) return NextResponse.json({ error: "Dados inválidos" }, { status: 400 });
 
-  // Usuário Google só pode gravar pro próprio email
-  if (session?.user?.email && !session.user.isAdmin) {
-    const sessionEmail = session.user.email.toLowerCase().trim();
-    if (sessionEmail !== email.toLowerCase().trim()) {
-      return NextResponse.json({ error: "Email não corresponde à sessão" }, { status: 403 });
-    }
+  // Usuário Google só grava pro próprio email; simples só do aparelho dono
+  if (session?.user?.email && !session.user.isAdmin
+      && session.user.email.toLowerCase().trim() !== email.toLowerCase().trim()) {
+    return NextResponse.json({ error: "Email não corresponde à sessão" }, { status: 403 });
   }
+  const negado = recusar(req, session, email);
+  if (negado) return negado;
 
   const key = `_mf_${email.toLowerCase().replace(/[^a-z0-9]/g, "_")}.json`;
 
@@ -113,7 +122,7 @@ export async function PUT(req: NextRequest) {
  * Apaga TODAS as fotos confirmadas do usuário (reset completo).
  * Útil quando outra pessoa começa a usar o mesmo email/dispositivo.
  *
- * Autorização: admin OU dono do email (sessão Google) OU simples (sem sessão, trust).
+ * Autorização: admin OU dono do email (sessão Google) OU aparelho dono (lib/posse).
  */
 export async function DELETE(req: NextRequest) {
   const session = await auth();
@@ -121,11 +130,12 @@ export async function DELETE(req: NextRequest) {
   if (!email) return NextResponse.json({ error: "email obrigatório" }, { status: 400 });
 
   // Mesma autorização do PUT
-  if (session?.user?.email && !session.user.isAdmin) {
-    if (session.user.email.toLowerCase().trim() !== email.toLowerCase().trim()) {
-      return NextResponse.json({ error: "Email não corresponde à sessão" }, { status: 403 });
-    }
+  if (session?.user?.email && !session.user.isAdmin
+      && session.user.email.toLowerCase().trim() !== email.toLowerCase().trim()) {
+    return NextResponse.json({ error: "Email não corresponde à sessão" }, { status: 403 });
   }
+  const negado = recusar(req, session, email);
+  if (negado) return negado;
 
   const token = (await getAccessTokenFromEnv()) ?? session?.accessToken;
   if (!token) return NextResponse.json({ error: "Sem token Drive" }, { status: 401 });

@@ -112,7 +112,7 @@ app.get("/debug/pasta/:folderId", exigirSecret, async (req, res) => {
 
 // Inicia um job de indexacao (responde imediato)
 app.post("/indexar", exigirSecret, async (req, res) => {
-  const { eventoId, eventoNome, folderId, perfis } = req.body || {};
+  const { eventoId, eventoNome, folderId, folderIds, perfis } = req.body || {};
   if (!eventoId || !folderId) {
     return res.status(400).json({ error: "Faltam eventoId/folderId" });
   }
@@ -120,7 +120,9 @@ app.post("/indexar", exigirSecret, async (req, res) => {
     return res.status(400).json({ error: "Faltam perfis (array)" });
   }
 
-  const job = novoJob(eventoId, eventoNome || eventoId, folderId);
+  // folderIds opcional: indexa várias pastas no mesmo evento (descritores ficam na pasta principal)
+  const pastas = Array.isArray(folderIds) && folderIds.length ? [folderId, ...folderIds] : [folderId];
+  const job = novoJob(eventoId, eventoNome || eventoId, folderId, pastas);
   // Dispara em background — NAO espera terminar
   indexarEvento(job.jobId, perfis).catch((err) => {
     console.error("Erro background:", err);

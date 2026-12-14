@@ -176,3 +176,91 @@ export function thumbnailUrl(fileId: string, width = 400): string {
 export function downloadUrl(fileId: string): string {
   return `https://drive.google.com/uc?export=download&id=${fileId}`;
 }
+
+// ─── Pastas e arquivos (usado pela Área RH) ───────────────────────────────────
+
+export interface DrivePasta { id: string; name: string; }
+
+/** Subpastas diretas de uma pasta. */
+export async function listarSubpastas(folderId: string, accessToken: string): Promise<DrivePasta[]> {
+  const params = new URLSearchParams({
+    q: `'${folderId}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`,
+    fields: "files(id,name)",
+    pageSize: "1000",
+  });
+  const res = await fetch(`${DRIVE_API}/files?${params}`, { headers: { Authorization: `Bearer ${accessToken}` } });
+  if (!res.ok) throw new Error(`Drive API error: ${res.status}`);
+  return (await res.json()).files ?? [];
+}
+
+/** Todas as imagens de uma pasta (com paginação), sem filtrar nomes. */
+export async function listarImagens(folderId: string, accessToken: string): Promise<{ id: string; name: string }[]> {
+  const todas: { id: string; name: string }[] = [];
+  let pageToken: string | undefined;
+  do {
+    const params = new URLSearchParams({
+      q: `'${folderId}' in parents and mimeType contains 'image/' and trashed = false and not name contains '_banner_'`,
+      fields: "nextPageToken, files(id,name)",
+      pageSize: "1000",
+    });
+    if (pageToken) params.set("pageToken", pageToken);
+    const res = await fetch(`${DRIVE_API}/files?${params}`, { headers: { Authorization: `Bearer ${accessToken}` } });
+    if (!res.ok) throw new Error(`Drive API error: ${res.status}`);
+    const data = await res.json();
+    todas.push(...(data.files ?? []));
+    pageToken = data.nextPageToken;
+  } while (pageToken);
+  return todas;
+}
+
+/** Pais de um arquivo/pasta (pra conferir se está dentro da área certa). */
+export async function paisDoArquivo(fileId: string, accessToken: string): Promise<string[]> {
+  const res = await fetch(`${DRIVE_API}/files/${fileId}?fields=parents`, { headers: { Authorization: `Bearer ${accessToken}` } });
+  if (!res.ok) return [];
+  return (await res.json()).parents ?? [];
+}
+
+export async function criarPasta(nome: string, parentId: string, accessToken: string): Promise<DrivePasta> {
+  const res = await fetch(`${DRIVE_API}/files?fields=id,name`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ name: nome, mimeType: "application/vnd.google-apps.folder", parents: [parentId] }),
+  });
+  if (!res.ok) throw new Error(`Drive create folder error: ${res.status} ${(await res.text()).slice(0, 200)}`);
+  return res.json();
+}
+
+/** Envia um arquivo binário pra uma pasta. Devolve id e nome. */
+export async function enviarArquivo(
+  folderId: string, nome: string, mimeType: string, conteudo: ArrayBuffer, accessToken: string,
+): Promise<{ id: string; name: string }> {
+  const form = new FormData();
+  form.append("metadata", new Blob([JSON.stringify({ name: nome, parents: [folderId] })], { type: "application/json" }));
+  form.append("file", new Blob([conteudo], { type: mimeType }));
+  const res = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+    body: form,
+  });
+  if (!res.ok) throw new Error(`Drive upload error: ${res.status} ${(await res.text()).slice(0, 200)}`);
+  return res.json();
+}
+
+export async function renomearArquivo(fileId: string, nome: string, accessToken: string): Promise<void> {
+  const res = await fetch(`${DRIVE_API}/files/${fileId}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ name: nome }),
+  });
+  if (!res.ok) throw new Error(`Drive rename error: ${res.status}`);
+}
+
+/** Move pra lixeira do Drive (dá pra recuperar por 30 dias). */
+export async function moverParaLixeira(fileId: string, accessToken: string): Promise<void> {
+  const res = await fetch(`${DRIVE_API}/files/${fileId}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ trashed: true }),
+  });
+  if (!res.ok) throw new Error(`Drive trash error: ${res.status}`);
+}

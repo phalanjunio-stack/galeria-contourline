@@ -92,11 +92,14 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     Google({
       clientId: process.env.GOOGLE_CLIENT_ID!,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+      // Só nome, e-mail e foto — sem escopo do Drive. Assim o app passa pela
+      // verificação de marca do Google (sem auditoria de escopo restrito) e o
+      // login não mostra "app não verificado". O Drive é acessado só pelo token
+      // do servidor (GOOGLE_REFRESH_TOKEN), gerado uma vez para a conta dona das fotos.
       authorization: {
         params: {
-          scope: "openid email profile https://www.googleapis.com/auth/drive",
-          access_type: "offline",
-          prompt: "consent",
+          scope: "openid email profile",
+          prompt: "select_account",
         },
       },
     }),
@@ -118,13 +121,20 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       try { /* jwt ok */ } catch(e) { console.error("[auth] jwt error:", e); }
       // ── Login Google ──────────────────────────────────────────────
       if (account?.provider === "google") {
-        token.accessToken  = account.access_token;
-        token.refreshToken = account.refresh_token;
-        token.expiresAt    = account.expires_at;
+        const email = (token.email ?? "") as string;
+        const ehAdmin = ADMIN_EMAILS.includes(email.toLowerCase());
+        // O botão "Entrar com Google" do site pede só openid/email/profile (sem Drive).
+        // Esse token não serve pro Drive, então só guardamos o que veio do login
+        // do painel (/login), que pede o escopo do Drive. As rotas usam o token do servidor.
+        const temDrive = String(account.scope ?? "").includes("auth/drive");
+        if (ehAdmin && temDrive) {
+          token.accessToken  = account.access_token;
+          token.refreshToken = account.refresh_token;
+          token.expiresAt    = account.expires_at;
+        }
 
         // Salva em disco se for admin → todos os usuários passam a usar este token
-        const email = (token.email ?? "") as string;
-        if (ADMIN_EMAILS.includes(email.toLowerCase()) && account.access_token) {
+        if (ehAdmin && temDrive && account.access_token) {
           await salvarTokenDisco({
             access_token:  account.access_token,
             refresh_token: account.refresh_token,
@@ -132,6 +142,14 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           });
           console.log("\x1b[32m✓ Token admin salvo em disco — Drive ativo para todos os usuários\x1b[0m");
         }
+      }
+
+      // ── Papel RH (lista no Drive, cache de 60s) ───────────────────
+      if (token.email && !token.isLocalAdmin) {
+        try {
+          const { ehRH } = await import("@/lib/papeis");
+          token.isRH = await ehRH(token.email as string);
+        } catch { /* mantém o valor anterior */ }
       }
 
       // ── Login local ───────────────────────────────────────────────
@@ -164,6 +182,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         if (session.user) {
           session.user.isAdmin = !!(token.isLocalAdmin) ||
             ADMIN_EMAILS.includes(session.user.email?.toLowerCase() ?? "");
+          session.user.isRH = !!token.isRH;
         }
       } catch (err) {
         console.error("[auth] session callback error:", err);

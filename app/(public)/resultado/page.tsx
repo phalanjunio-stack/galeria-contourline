@@ -759,11 +759,12 @@ export default function ResultadoPage() {
   const pct     = total > 0 ? Math.round((progress / total) * 100) : 0;
 
   if (fase === "init" || fase === "buscando")
-    return <GaleriaLoading label="Buscando evento..." />;
+    return <GaleriaLoading etapas label="Buscando evento..." />;
 
   if (fase === "comparando") {
     return (
       <GaleriaLoading
+        etapas
         progresso={pct}
         label={modoRapido
           ? `Comparando com índice... (${progress}/${total})`
@@ -773,7 +774,7 @@ export default function ResultadoPage() {
   }
 
   if (confirmando || confirmado) return (
-    <GaleriaLoading label={confirmado ? "Carregando suas fotos..." : "Salvando suas fotos..."} />
+    <GaleriaLoading etapas progresso={100} label={confirmado ? "Carregando suas fotos..." : "Salvando suas fotos..."} />
   );
 
   if (fase === "sem-rosto") return (
