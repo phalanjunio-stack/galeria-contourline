@@ -107,6 +107,8 @@ export default function CadastrarRostoPage() {
 
   // Identificação
   const [etapa,          setEtapa]          = useState<EtapaID>("email");
+  // Mensagem quando o e-mail/celular já pertence a outro aparelho ou a uma conta Google
+  const [avisoProtegido, setAvisoProtegido] = useState("");
   const [emailDigitado,  setEmailDigitado]  = useState("");
   const [nomeDigitado,   setNomeDigitado]   = useState("");
   const [usuarioSimples, setUsuarioSimples] = useState<{ nome: string; email: string } | null>(null);
@@ -187,8 +189,15 @@ export default function CadastrarRostoPage() {
     const email = identificadorDe(emailDigitado);
     if (!email) return;
     setEtapa("checking");
+    setAvisoProtegido("");
     try {
       const res  = await fetch(`/api/perfil?email=${encodeURIComponent(email)}`);
+      if (res.status === 403) {
+        const erro = await res.json().catch(() => null);
+        setAvisoProtegido(erro?.error ?? "Este cadastro está protegido. Entre com Google para acessá-lo.");
+        setEtapa("email");
+        return;
+      }
       const data = res.ok ? await res.json() : null;
       if (data?.nome) {
         const u = { nome: data.nome, email };
@@ -499,6 +508,11 @@ export default function CadastrarRostoPage() {
       headers: { "Content-Type": "application/json" },
       body:    JSON.stringify(bodyPerfil),
     }).then(async (r) => {
+      if (r.status === 403) {
+        const erro = await r.json().catch(() => null);
+        toast({ tipo: "erro", titulo: "Não foi possível salvar seu rosto", mensagem: erro?.error ?? "Entre com Google para continuar.", duracao: 8000 });
+        return;
+      }
       if (!r.ok) return;
       toast({
         tipo:      "sucesso",
@@ -594,6 +608,12 @@ export default function CadastrarRostoPage() {
 
         {(etapa === "email" || etapa === "checking") && (
           <>
+            {avisoProtegido && (
+              <div role="alert" className="mb-4 flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-left text-sm text-amber-800">
+                <Shield size={15} className="mt-0.5 shrink-0" />
+                <span>{avisoProtegido}</span>
+              </div>
+            )}
             <button type="button"
               onClick={() => signIn("google", { redirectTo: "/cadastrar-rosto" + (modoAdicionar ? "?adicionar=1" : "") },
                 { scope: "openid email profile", prompt: "select_account", access_type: "online" })}

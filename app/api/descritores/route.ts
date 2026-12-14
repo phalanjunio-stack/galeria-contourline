@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth, getAccessTokenFromEnv } from "@/auth";
 import { lerArquivoOculto, salvarArquivoOculto } from "@/lib/drive";
 import { lerDescritoresLocal } from "@/lib/storage-local";
+import { bloqueioAreaFuncionarios } from "@/lib/area-rh";
 import type { EventoItem } from "@/app/api/eventos/route";
 
 const ROOT = process.env.DRIVE_ROOT_FOLDER_ID!;
@@ -45,6 +46,10 @@ export async function GET(req: NextRequest) {
   const eventoId = req.nextUrl.searchParams.get("eventoId");
   if (!eventoId)
     return NextResponse.json({ error: "eventoId obrigatório" }, { status: 400 });
+
+  // Fotos dos funcionários: só quem o admin liberou
+  const bloqueio = await bloqueioAreaFuncionarios({ eventoId });
+  if (bloqueio) return bloqueio;
 
   const session = await auth();
   // Service account primeiro — token OAuth pode expirar; service account gera token sempre fresco

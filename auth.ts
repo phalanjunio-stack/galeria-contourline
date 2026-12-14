@@ -92,11 +92,14 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     Google({
       clientId: process.env.GOOGLE_CLIENT_ID!,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+      // Só nome, e-mail e foto — sem escopo do Drive. Assim o app passa pela
+      // verificação de marca do Google (sem auditoria de escopo restrito) e o
+      // login não mostra "app não verificado". O Drive é acessado só pelo token
+      // do servidor (GOOGLE_REFRESH_TOKEN), gerado uma vez para a conta dona das fotos.
       authorization: {
         params: {
-          scope: "openid email profile https://www.googleapis.com/auth/drive",
-          access_type: "offline",
-          prompt: "consent",
+          scope: "openid email profile",
+          prompt: "select_account",
         },
       },
     }),

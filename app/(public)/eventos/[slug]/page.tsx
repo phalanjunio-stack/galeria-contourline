@@ -2,6 +2,7 @@
 import { use, useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { signIn } from "next-auth/react";
 import {
   Camera, Calendar, Scan, ArrowLeft,
   Share2, AlertCircle, CheckSquare, Square,
@@ -92,6 +93,8 @@ export default function EventoPage({ params }: { params: Promise<{ slug: string 
   // Evento oculto com senha (ex: fotos dos funcionários) — só abre pelo link + senha
   const [pedeSenha,  setPedeSenha]  = useState<{ nome: string; errou: boolean } | null>(null);
   const [senhaInput, setSenhaInput] = useState("");
+  // Fotos dos funcionários: só com login Google de um e-mail liberado pelo admin
+  const [restrito,   setRestrito]   = useState<{ motivo: "login" | "negado"; nome: string; email?: string } | null>(null);
   const [tentativa,  setTentativa]  = useState(0);
   const [isAdmin,   setIsAdmin]   = useState(false);
   const [favoritos,    setFavoritos]    = useState<Set<string>>(new Set());
@@ -311,8 +314,13 @@ export default function EventoPage({ params }: { params: Promise<{ slug: string 
             cache: "no-store",
             headers: senha ? { "x-evento-senha": senha } : {},
           }).catch(() => null);
-          if (r?.status === 401) {
+          if (r?.status === 401 || r?.status === 403) {
             const info = await r.json().catch(() => ({}));
+            if (info?.restrito) {
+              setRestrito({ motivo: info.restrito, nome: info?.nome ?? "Área restrita", email: info?.email });
+              setLoading(false);
+              return;
+            }
             sessionStorage.removeItem(chave);
             setPedeSenha({ nome: info?.nome ?? "Evento", errou: !!senha });
             setLoading(false);
@@ -478,6 +486,34 @@ export default function EventoPage({ params }: { params: Promise<{ slug: string 
   }
 
   const todasSel = selecionadas.size === fotos.length && fotos.length > 0;
+
+  // ── Fotos dos funcionários: login Google + e-mail liberado ────────────────
+  if (!loading && !evento && restrito) {
+    const entrarGoogle = () => signIn("google", { redirectTo: window.location.pathname + window.location.search },
+      { scope: "openid email profile", prompt: "select_account", access_type: "online" });
+    return (
+      <div className="flex flex-col items-center justify-center py-24 px-6 text-center">
+        <div className="w-full max-w-sm rounded-3xl border border-[var(--line)] bg-[var(--card-bg)] p-8 shadow-sm">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl gradient-primary shadow">
+            <Lock size={24} className="text-white" />
+          </div>
+          <p className="font-display text-xl font-bold text-[var(--ink)]">{restrito.nome}</p>
+          {restrito.motivo === "login" ? (
+            <p className="mt-1 mb-6 text-sm text-[var(--ink-soft)]">Área restrita. Entre com a sua conta Google para ver as fotos.</p>
+          ) : (
+            <p className="mt-1 mb-6 text-sm text-[var(--ink-soft)]">
+              O e-mail <strong className="text-[var(--ink)]">{restrito.email}</strong> não está liberado para ver estas fotos.
+              Peça acesso ao administrador ou entre com outra conta.
+            </p>
+          )}
+          <button type="button" onClick={entrarGoogle}
+            className="w-full rounded-2xl gradient-primary py-3 text-sm font-bold text-white shadow transition hover:opacity-90">
+            {restrito.motivo === "login" ? "Entrar com Google" : "Entrar com outra conta"}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   // ── Evento oculto: pede a senha ───────────────────────────────────────────
   if (!loading && !evento && pedeSenha) {

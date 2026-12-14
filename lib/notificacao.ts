@@ -1,15 +1,19 @@
 import { enviarEmail, emailEncontrado } from "./email";
+import { assinarToken, verificarToken } from "./posse";
 
 const BASE_URL = process.env.NEXTAUTH_URL ?? "http://localhost:3000";
 
 export function gerarToken(email: string, eventoSlug: string): string {
   const payload = JSON.stringify({ e: email, s: eventoSlug, t: Math.floor(Date.now() / 1000) });
-  return Buffer.from(payload).toString("base64url");
+  // Assinado: abrir o link prova que a pessoa recebeu o e-mail (ver /api/perfil?t=)
+  return assinarToken(Buffer.from(payload).toString("base64url"));
 }
 
 export function decodificarToken(token: string): { email: string; eventoSlug: string; ts: number } | null {
   try {
-    const obj = JSON.parse(Buffer.from(token, "base64url").toString("utf-8"));
+    const payload = verificarToken(token);
+    if (!payload) return null;
+    const obj = JSON.parse(Buffer.from(payload, "base64url").toString("utf-8"));
     return { email: obj.e, eventoSlug: obj.s, ts: obj.t };
   } catch { return null; }
 }

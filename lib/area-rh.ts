@@ -14,7 +14,8 @@
 import { auth, getAccessTokenFromEnv } from "@/auth";
 import { lerArquivoOculto, salvarArquivoOculto, listarSubpastas, listarImagens } from "@/lib/drive";
 import { salvarEventosLocal } from "@/lib/eventos-cache";
-import { ehRH } from "@/lib/papeis";
+import { ehRH, ehLeitorFuncionarios } from "@/lib/papeis";
+import { lerEventosLocal } from "@/lib/eventos-cache";
 import type { EventoItem, EventoDia } from "@/app/api/eventos/route";
 
 const ROOT = process.env.DRIVE_ROOT_FOLDER_ID ?? "";
@@ -112,4 +113,54 @@ export async function sincronizarArea(token: string): Promise<{ area: EventoItem
   area.auto_dias_por_data = false;
   await salvarIndice(lista, token);
   return { area, setores };
+}
+
+/* ── Quem pode VER as fotos (página /funcionarios) ─────────────────── */
+
+export type VerArea =
+  | { ok: true; email: string; nome: string; isAdmin: boolean }
+  | { ok: false; motivo: "login" | "negado"; email?: string };
+
+/** Admin, equipe do RH ou e-mail liberado pelo admin — sempre com login Google. */
+export async function podeVerArea(): Promise<VerArea> {
+  const session = await auth();
+  const email = session?.user?.email ?? "";
+  if (!email) return { ok: false, motivo: "login" };
+  const isAdmin = !!session?.user?.isAdmin;
+  if (!isAdmin && !(await ehLeitorFuncionarios(email))) return { ok: false, motivo: "negado", email };
+  return { ok: true, email, nome: session?.user?.name ?? email, isAdmin };
+}
+
+let cachePastas: { ts: number; eventoId: string; pastas: Set<string> } | null = null;
+
+/** Id do evento da área e todas as pastas dela (raiz + setores). Cache de 60s. */
+export async function pastasDaArea(): Promise<{ eventoId: string; pastas: Set<string> } | null> {
+  if (cachePastas && Date.now() - cachePastas.ts < 60_000) return cachePastas;
+  let lista: EventoItem[] = [];
+  try {
+    const token = await getAccessTokenFromEnv();
+    if (token) lista = await lerIndice(token);
+  } catch { /* cai pro cache local */ }
+  if (!lista.length) lista = lerEventosLocal();
+  const area = acharArea(lista);
+  if (!area) return null;
+  const pastas = new Set<string>([area.folder_id, ...(area.dias ?? []).map((d) => d.folder_id)].filter(Boolean) as string[]);
+  cachePastas = { ts: Date.now(), eventoId: area.id, pastas };
+  return cachePastas;
+}
+
+/**
+ * Para rotas públicas (/api/fotos, /api/descritores): se o pedido é de uma
+ * pasta/evento da área de funcionários e a pessoa não está liberada, devolve
+ * a resposta de bloqueio. Null = pode seguir.
+ */
+export async function bloqueioAreaFuncionarios(alvo: { folderId?: string | null; eventoId?: string | null }) {
+  const area = await pastasDaArea();
+  if (!area) return null;
+  const daArea = (alvo.folderId && area.pastas.has(alvo.folderId)) || (alvo.eventoId && alvo.eventoId === area.eventoId);
+  if (!daArea) return null;
+  const v = await podeVerArea();
+  if (v.ok) return null;
+  const { NextResponse } = await import("next/server");
+  return NextResponse.json({ error: "Área restrita", motivo: v.motivo }, { status: v.motivo === "login" ? 401 : 403 });
 }

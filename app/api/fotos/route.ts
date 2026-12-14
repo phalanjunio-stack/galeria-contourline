@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth, getAccessTokenFromEnv } from "@/auth";
+import { bloqueioAreaFuncionarios } from "@/lib/area-rh";
 
 // Sempre dinâmico — admin pode adicionar fotos no Drive a qualquer momento
 export const dynamic = "force-dynamic";
@@ -11,6 +12,10 @@ const DRIVE_API = "https://www.googleapis.com/drive/v3";
 export async function GET(req: NextRequest) {
   const folderId = req.nextUrl.searchParams.get("folderId");
   if (!folderId) return NextResponse.json({ error: "folderId obrigatório" }, { status: 400 });
+
+  // Fotos dos funcionários: só quem o admin liberou
+  const bloqueio = await bloqueioAreaFuncionarios({ folderId });
+  if (bloqueio) return bloqueio;
 
   const session = await auth();
   // Service account primeiro — sempre fresco; OAuth expira em 1 hora

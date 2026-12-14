@@ -244,8 +244,19 @@ export async function GET(req: NextRequest) {
   if (slugOculto) {
     const ev = todos.find((e) => e.oculto && (e.id === slugOculto || slugOculto.startsWith(`${e.id}-`)));
     if (!ev) return NextResponse.json({ error: "Evento não encontrado" }, { status: 404 });
+    // Fotos dos funcionários: login Google + e-mail liberado pelo admin (senha não vale)
+    if (ev.tipo === "funcionarios") {
+      const { podeVerArea } = await import("@/lib/area-rh");
+      const v = await podeVerArea();
+      if (!v.ok) {
+        return NextResponse.json(
+          { error: "restrito", restrito: v.motivo, nome: ev.nome, email: v.email },
+          { status: v.motivo === "login" ? 401 : 403 },
+        );
+      }
+    }
     const senha = req.headers.get("x-evento-senha") ?? "";
-    if (!ehAdmin && ev.senha && senha !== ev.senha) {
+    if (!ehAdmin && ev.tipo !== "funcionarios" && ev.senha && senha !== ev.senha) {
       return NextResponse.json({ error: "senha", precisaSenha: true, nome: ev.nome }, { status: 401 });
     }
     const unico = [semSenha(ev)];

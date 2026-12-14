@@ -23,12 +23,15 @@ export async function GET() {
   try {
     const token = await tokenServidor();
     const r = await sincronizarArea(token);
-    const equipe = quem.isAdmin ? (await lerPapeis(true)).rh : undefined;
+    const papeis = quem.isAdmin ? await lerPapeis(true) : null;
+    const equipe = papeis?.rh;
+    const leitores = papeis?.leitores;
     return NextResponse.json({
       usuario: quem,
       area: r ? { id: r.area.id, nome: r.area.nome, senha: r.area.senha ?? "", folder_id: r.area.folder_id } : null,
       setores: r?.setores ?? [],
       equipe,
+      leitores,
     });
   } catch (e) {
     return NextResponse.json({ error: String(e) }, { status: 500 });
@@ -51,6 +54,15 @@ export async function POST(req: NextRequest) {
       const emails = Array.isArray(body.emails) ? body.emails.map(String) : [];
       await salvarPapeis({ rh: emails });
       return NextResponse.json({ ok: true, equipe: (await lerPapeis(true)).rh });
+    }
+
+    // ── Quem pode VER as fotos (só admin) ───────────────────────
+    if (acao === "leitores") {
+      if (!quem.isAdmin) return negado();
+      const emails = Array.isArray(body.emails) ? body.emails.map(String) : [];
+      await salvarPapeis({ leitores: emails });
+      await registrarAtividade({ tipo: "rh.leitores", email: quem.email, nome: quem.nome, detalhes: { total: emails.length } });
+      return NextResponse.json({ ok: true, leitores: (await lerPapeis(true)).leitores });
     }
 
     const lista = await lerIndice(token);

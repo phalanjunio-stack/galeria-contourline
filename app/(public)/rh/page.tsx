@@ -4,7 +4,7 @@ import Link from "next/link";
 import { signIn } from "next-auth/react";
 import {
   Users, FolderPlus, Upload, Trash2, Pencil, Check, X, Loader2, Lock, Copy, ScanFace,
-  ExternalLink, ChevronDown, ChevronRight, Search, UserPlus, Building2,
+  ExternalLink, ChevronDown, ChevronRight, Search, UserPlus, Building2, Eye,
 } from "lucide-react";
 
 interface Foto  { id: string; nome: string }
@@ -14,6 +14,7 @@ interface Dados {
   area: { id: string; nome: string; senha: string; folder_id: string } | null;
   setores: Setor[];
   equipe?: string[];
+  leitores?: string[];
 }
 
 async function acao(body: Record<string, unknown>) {
@@ -95,11 +96,11 @@ export default function AreaRHPage() {
       {erro  && <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-600">{erro}</div>}
 
       {!area ? (
-        <CriarArea ocupado={!!ocupado} onCriar={(senha) => rodar("criar", () => acao({ acao: "criar-area", senha }), "Área criada!")} />
+        <CriarArea ocupado={!!ocupado} onCriar={() => rodar("criar", () => acao({ acao: "criar-area" }), "Área criada!")} />
       ) : (
         <>
           <ConfigArea area={area} totalFotos={totalFotos} setores={setores} ocupado={ocupado}
-            onSenha={(senha) => rodar("senha", () => acao({ acao: "senha", senha }), "Senha salva")}
+            totalLiberados={dados.leitores?.length}
             onIndexar={() => rodar("indexar", async () => {
               const r = await fetch("/api/indexar-remoto/iniciar", {
                 method: "POST", headers: { "Content-Type": "application/json" },
@@ -126,8 +127,17 @@ export default function AreaRHPage() {
         </>
       )}
 
+      {usuario.isAdmin && area && dados.leitores && (
+        <ListaEmails titulo="Quem pode ver as fotos" icone={<Eye size={18} />} emails={dados.leitores} ocupado={!!ocupado}
+          descricao="Só estes e-mails (com login Google) abrem a página de fotos dos funcionários. Só o admin edita esta lista."
+          placeholder="email@gmail.com (pode colar vários)"
+          onSalvar={(emails) => rodar("leitores", () => acao({ acao: "leitores", emails }), "Lista de acesso atualizada")} />
+      )}
+
       {usuario.isAdmin && dados.equipe && (
-        <EquipeRH equipe={dados.equipe} ocupado={!!ocupado}
+        <ListaEmails titulo="Equipe do RH" icone={<UserPlus size={18} />} emails={dados.equipe} ocupado={!!ocupado}
+          descricao="Quem estiver aqui entra com o Google e vê a Área RH (organiza as fotos dos funcionários, sem o painel admin)."
+          placeholder="email@gmail.com da pessoa do RH"
           onSalvar={(emails) => rodar("equipe", () => acao({ acao: "equipe", emails }), "Equipe do RH atualizada")} />
       )}
     </div>
@@ -135,19 +145,17 @@ export default function AreaRHPage() {
 }
 
 /* ── Criar área ──────────────────────────────────────────── */
-function CriarArea({ ocupado, onCriar }: { ocupado: boolean; onCriar: (senha: string) => void }) {
-  const [senha, setSenha] = useState("");
+function CriarArea({ ocupado, onCriar }: { ocupado: boolean; onCriar: () => void }) {
   return (
     <section className="rounded-2xl border border-[var(--line)] bg-[var(--card-bg)] p-8 text-center">
       <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl gradient-primary text-white shadow"><Users size={24} /></div>
       <h2 className="font-display text-xl font-bold text-[var(--ink)]">Criar a área de fotos dos funcionários</h2>
       <p className="mx-auto mt-2 mb-6 max-w-md text-sm text-[var(--ink-soft)]">
-        Cria uma pasta no Drive e uma página escondida (não aparece no site). Só entra quem tiver o link e a senha.
+        Cria uma pasta no Drive e uma página escondida (não aparece no site). Só entra quem fizer login
+        com Google usando um e-mail que o admin liberou.
       </p>
-      <div className="mx-auto flex max-w-sm gap-2">
-        <input value={senha} onChange={e => setSenha(e.target.value)} placeholder="Senha da página (ex: contour2026)"
-          className="min-w-0 flex-1 rounded-xl border border-[var(--line)] bg-transparent px-3 py-2.5 text-sm text-[var(--ink)] focus:border-[#2E7DD1] focus:outline-none" />
-        <button disabled={ocupado} onClick={() => onCriar(senha)} className="btn-primary btn-sm">
+      <div className="mx-auto flex max-w-sm justify-center gap-2">
+        <button disabled={ocupado} onClick={() => onCriar()} className="btn-primary btn-sm">
           {ocupado ? <Loader2 size={15} className="animate-spin" /> : "Criar"}
         </button>
       </div>
@@ -155,13 +163,12 @@ function CriarArea({ ocupado, onCriar }: { ocupado: boolean; onCriar: (senha: st
   );
 }
 
-/* ── Link, senha e busca por rosto ───────────────────────── */
-function ConfigArea({ area, totalFotos, setores, ocupado, onSenha, onIndexar, onAviso }: {
+/* ── Link, quem vê e busca por rosto ─────────────────────── */
+function ConfigArea({ area, totalFotos, setores, ocupado, totalLiberados, onIndexar, onAviso }: {
   area: NonNullable<Dados["area"]>; totalFotos: number; setores: Setor[]; ocupado: string;
-  onSenha: (s: string) => void; onIndexar: () => void; onAviso: (t: string) => void;
+  totalLiberados?: number; onIndexar: () => void; onAviso: (t: string) => void;
 }) {
-  const [senha, setSenha] = useState(area.senha);
-  const link = typeof window !== "undefined" ? `${window.location.origin}/eventos/${area.id}` : "";
+  const link = typeof window !== "undefined" ? `${window.location.origin}/funcionarios` : "";
   return (
     <section className="grid gap-4 rounded-2xl border border-[var(--line)] bg-[var(--card-bg)] p-5 lg:grid-cols-[1fr_1fr_auto]">
       <div className="min-w-0">
@@ -170,19 +177,19 @@ function ConfigArea({ area, totalFotos, setores, ocupado, onSenha, onIndexar, on
           <code className="min-w-0 flex-1 truncate rounded-lg border border-[var(--line)] px-3 py-2 text-xs text-[var(--ink)]">{link}</code>
           <button onClick={() => { navigator.clipboard.writeText(link); onAviso("Link copiado"); }}
             className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#2E7DD1] px-3 py-2 text-xs font-bold text-white"><Copy size={13} /> Copiar</button>
-          <a href={`/eventos/${area.id}`} target="_blank" rel="noreferrer"
+          <a href="/funcionarios" target="_blank" rel="noreferrer"
             className="inline-flex shrink-0 items-center rounded-lg border border-[var(--line)] px-2.5 text-[var(--ink-soft)] hover:text-[var(--accent)]" title="Abrir página"><ExternalLink size={14} /></a>
         </div>
         <p className="mt-1.5 text-xs text-[var(--ink-soft)]">{setores.length} setores · {totalFotos} fotos</p>
       </div>
       <div>
-        <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-[var(--ink-soft)]">Senha da página</p>
-        <div className="flex gap-2">
-          <input value={senha} onChange={e => setSenha(e.target.value)} placeholder="Sem senha (só o link)"
-            className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-transparent px-3 py-2 text-sm text-[var(--ink)] focus:border-[#2E7DD1] focus:outline-none" />
-          <button disabled={!!ocupado || senha === area.senha} onClick={() => onSenha(senha)}
-            className="shrink-0 rounded-lg bg-[#2E7DD1] px-3 py-2 text-xs font-bold text-white disabled:opacity-40">Salvar</button>
-        </div>
+        <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-[var(--ink-soft)]">Quem pode ver</p>
+        <p className="flex items-center gap-2 text-sm text-[var(--ink)]">
+          <Lock size={14} className="text-[#2E7DD1]" />
+          Login Google com e-mail liberado
+          {typeof totalLiberados === "number" && <span className="text-[var(--ink-soft)]">· {totalLiberados} liberado(s)</span>}
+        </p>
+        <p className="mt-1.5 text-xs text-[var(--ink-soft)]">Admin e equipe do RH sempre veem. A senha antiga não vale mais.</p>
       </div>
       <div className="flex items-end">
         <button disabled={!!ocupado || totalFotos === 0} onClick={onIndexar}
@@ -329,25 +336,31 @@ function FotoItem({ foto, onAcao }: { foto: Foto; onAcao: (rotulo: string, body:
 }
 
 /* ── Equipe do RH (só admin) ─────────────────────────────── */
-function EquipeRH({ equipe, ocupado, onSalvar }: { equipe: string[]; ocupado: boolean; onSalvar: (emails: string[]) => void }) {
+function ListaEmails({ titulo, descricao, placeholder, icone, emails, ocupado, onSalvar }: {
+  titulo: string; descricao: string; placeholder: string; icone: React.ReactNode;
+  emails: string[]; ocupado: boolean; onSalvar: (emails: string[]) => void;
+}) {
   const [novo, setNovo] = useState("");
   return (
     <section className="rounded-2xl border border-[var(--line)] bg-[var(--card-bg)] p-5">
-      <h2 className="font-display flex items-center gap-2 text-lg font-bold text-[var(--ink)]"><UserPlus size={18} /> Equipe do RH</h2>
-      <p className="mt-1 mb-4 text-sm text-[var(--ink-soft)]">
-        Quem estiver aqui entra com o Google e vê a Área RH (só as fotos dos funcionários, sem o painel admin).
-      </p>
+      <h2 className="font-display flex items-center gap-2 text-lg font-bold text-[var(--ink)]">{icone} {titulo}</h2>
+      <p className="mt-1 mb-4 text-sm text-[var(--ink-soft)]">{descricao}</p>
       <ul className="mb-4 space-y-2">
-        {equipe.length === 0 && <li className="text-sm text-[var(--ink-soft)]">Ninguém ainda.</li>}
-        {equipe.map(e => (
+        {emails.length === 0 && <li className="text-sm text-[var(--ink-soft)]">Ninguém ainda.</li>}
+        {emails.map(e => (
           <li key={e} className="flex items-center justify-between rounded-lg border border-[var(--line)] px-3 py-2 text-sm text-[var(--ink)]">
             {e}
-            <button disabled={ocupado} onClick={() => onSalvar(equipe.filter(x => x !== e))} className="text-[var(--ink-soft)] hover:text-red-500" title="Remover"><X size={15} /></button>
+            <button disabled={ocupado} onClick={() => onSalvar(emails.filter(x => x !== e))} className="text-[var(--ink-soft)] hover:text-red-500" title="Remover"><X size={15} /></button>
           </li>
         ))}
       </ul>
-      <form className="flex gap-2" onSubmit={ev => { ev.preventDefault(); const e = novo.trim().toLowerCase(); if (e.includes("@")) { onSalvar([...equipe, e]); setNovo(""); } }}>
-        <input value={novo} onChange={ev => setNovo(ev.target.value)} placeholder="email@gmail.com da pessoa do RH" type="email"
+      <form className="flex gap-2" onSubmit={ev => {
+        ev.preventDefault();
+        // Aceita vários de uma vez, separados por vírgula, espaço ou linha
+        const novos = novo.split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(x => x.includes("@"));
+        if (novos.length) { onSalvar([...new Set([...emails, ...novos])]); setNovo(""); }
+      }}>
+        <input value={novo} onChange={ev => setNovo(ev.target.value)} placeholder={placeholder}
           className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-transparent px-3 py-2 text-sm text-[var(--ink)] focus:border-[#2E7DD1] focus:outline-none" />
         <button disabled={ocupado || !novo.includes("@")} className="btn-primary btn-sm disabled:opacity-40">Adicionar</button>
       </form>
