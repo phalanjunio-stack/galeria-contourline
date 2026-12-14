@@ -66,10 +66,56 @@ export function nomeArquivo(nome: string, ext: string) {
   return `${base}.${ext.replace(/^\./, "").toLowerCase() || "jpg"}`;
 }
 
+export type Etapa = "tirada" | "pronto";
+export interface FotoRH { id: string; nome: string; aniversario?: string; etapa?: Etapa }
+
+/** "ALINE-SARAIVA" / "aline_saraiva" → "Aline Saraiva" (só na tela; o arquivo não muda). */
+export function nomeBonito(base: string): string {
+  const limpo = base.replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+  const temMinuscula = /[a-zà-ú]/.test(limpo);
+  const temMaiuscula = /[A-ZÀ-Ú]/.test(limpo);
+  if (temMinuscula && temMaiuscula && limpo === base.trim()) return limpo; // já está bonito
+  const ligacoes = new Set(["de", "da", "do", "das", "dos", "e"]);
+  return limpo.toLowerCase().split(" ").map((p, i) =>
+    i > 0 && ligacoes.has(p) ? p : p.charAt(0).toUpperCase() + p.slice(1)).join(" ");
+}
+
+function paraFotoRH(f: { id: string; name: string; appProperties?: Record<string, string> }): FotoRH {
+  const ap = f.appProperties ?? {};
+  return {
+    id: f.id,
+    nome: nomeBonito(f.name.replace(/\.[^.]+$/, "")),
+    ...(ap.aniversario ? { aniversario: ap.aniversario } : {}),
+    ...(ap.etapa === "tirada" || ap.etapa === "pronto" ? { etapa: ap.etapa } : {}),
+  };
+}
+
+/** Fotos soltas na pasta da área (fora de setor) = coluna "A organizar". */
+export async function lerOrganizar(area: EventoItem, token: string): Promise<FotoRH[]> {
+  const imgs = await listarImagens(area.folder_id, token);
+  return imgs.map(paraFotoRH).sort((a, b) => ordenarNome(a.nome, b.nome));
+}
+
+/* Quadro do RH: pessoas que ainda não têm foto + anotações (post-its) */
+export interface PessoaPendente { id: string; nome: string; setorId?: string; aniversario?: string; criado_em: string }
+export interface NotaRH { id: string; texto: string; cor: string; autor: string; criado_em: string }
+export interface QuadroRH { pendentes: PessoaPendente[]; notas: NotaRH[] }
+const ARQ_QUADRO = "_rh_quadro.json";
+
+export async function lerQuadro(area: EventoItem, token: string): Promise<QuadroRH> {
+  const q = await lerArquivoOculto<QuadroRH>(area.folder_id, ARQ_QUADRO, token).catch(() => null);
+  return { pendentes: Array.isArray(q?.pendentes) ? q!.pendentes : [], notas: Array.isArray(q?.notas) ? q!.notas : [] };
+}
+
+export async function salvarQuadro(area: EventoItem, q: QuadroRH, token: string) {
+  await salvarArquivoOculto(area.folder_id, ARQ_QUADRO, q, token);
+}
+
 export interface SetorRH {
   id: string;          // id da subpasta no Drive
   nome: string;
-  fotos: { id: string; nome: string }[];
+  /** aniversario = "MM-DD" (sem ano); etapa = andamento no RH. Os dois ficam na própria foto no Drive. */
+  fotos: FotoRH[];
 }
 
 /** Lê setores + fotos do Drive, em ordem alfabética. */
@@ -81,7 +127,7 @@ export async function lerSetores(area: EventoItem, token: string): Promise<Setor
       id: p.id,
       nome: p.name,
       fotos: imgs
-        .map((f) => ({ id: f.id, nome: f.name.replace(/\.[^.]+$/, "") }))
+        .map(paraFotoRH)
         .sort((a, b) => ordenarNome(a.nome, b.nome)),
     };
   }));
@@ -89,8 +135,14 @@ export async function lerSetores(area: EventoItem, token: string): Promise<Setor
 }
 
 /** Atualiza os "dias" (= setores) do evento a partir das pastas do Drive. */
+/** Pastas só do RH (ex.: "Ex- Funcionarios"): aparecem no quadro do RH, mas não
+ *  na página /funcionarios nem na galeria/busca por rosto. */
+export function ehSetorInterno(nome: string): boolean {
+  return /^\s*ex[\s-]/i.test(nome);
+}
+
 export function diasDosSetores(area: EventoItem, setores: SetorRH[]): EventoDia[] {
-  return setores.map((s) => ({
+  return setores.filter((s) => !ehSetorInterno(s.nome)).map((s) => ({
     id: `setor-${s.id}`,
     titulo: s.nome,
     data: area.data,
@@ -145,6 +197,11 @@ export async function pastasDaArea(): Promise<{ eventoId: string; pastas: Set<st
   const area = acharArea(lista);
   if (!area) return null;
   const pastas = new Set<string>([area.folder_id, ...(area.dias ?? []).map((d) => d.folder_id)].filter(Boolean) as string[]);
+  // Inclui também as subpastas que não viram "dia" (ex.: ex-funcionários) — a trava de acesso cobre todas
+  try {
+    const token = await getAccessTokenFromEnv();
+    if (token) for (const p of await listarSubpastas(area.folder_id, token)) pastas.add(p.id);
+  } catch { /* fica com as conhecidas */ }
   cachePastas = { ts: Date.now(), eventoId: area.id, pastas };
   return cachePastas;
 }

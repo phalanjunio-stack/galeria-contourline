@@ -30,7 +30,7 @@ import { lerRecognitionThresholdLocal } from "@/lib/recognition-thresholds";
 
 type FiltroKey = "todas" | "minhas" | "favoritas";
 
-interface DrivePhoto { id: string; name: string; data?: string | null; }
+interface DrivePhoto { id: string; name: string; data?: string | null; w?: number; h?: number; }
 interface FotoDesc { fotoId: string; rostos: { descriptor: number[] }[] }
 
 async function carregarTotaisDias(ev: EventoItem) {
@@ -436,7 +436,7 @@ export default function EventoPage({ params }: { params: Promise<{ slug: string 
     if (!el) return;
     const obs = new IntersectionObserver(([e]) => {
       if (e.isIntersecting) setVisiveis(v => v + 60);
-    }, { rootMargin: "400px" });
+    }, { rootMargin: "1200px" });
     obs.observe(el);
     return () => obs.disconnect();
   }, [fotos.length]);
@@ -761,7 +761,8 @@ export default function EventoPage({ params }: { params: Promise<{ slug: string 
         )}
 
         {/* Loading */}
-        {loading && <GaleriaLoading />}
+        {/* Enquanto carrega, a página já ocupa a tela toda: o rodapé não aparece e depois "pula" */}
+        {loading && <><GaleriaLoading /><div aria-hidden className="min-h-[100svh]" /></>}
 
         {/* Erro */}
         {!loading && erro && (
@@ -864,6 +865,7 @@ export default function EventoPage({ params }: { params: Promise<{ slug: string 
                               name={foto.name}
                               index={idx}
                               masonry
+                              proporcao={foto.w && foto.h ? foto.w / foto.h : undefined}
                               mobilePortrait={toolbar.view !== "mobile"}
                               selecionada={selecionadas.has(foto.id)}
                               favoritada={favoritos.has(foto.id)}
@@ -885,7 +887,8 @@ export default function EventoPage({ params }: { params: Promise<{ slug: string 
                 )}
                 {/* Sentinel de paginação */}
                 {visiveis < fotosFiltradas.length && (
-                  <div ref={sentinelRef} className="flex justify-center py-8">
+                  // Alto de propósito: o próximo lote chega antes do rodapé entrar na tela
+                  <div ref={sentinelRef} className="flex min-h-[90svh] items-start justify-center py-8">
                     <div className="flex items-center gap-2 text-sm text-gray-400">
                       <Loader2 size={16} className="animate-spin text-[#2E7DD1]" />
                       Carregando mais fotos… ({visiveis} de {fotosFiltradas.length})

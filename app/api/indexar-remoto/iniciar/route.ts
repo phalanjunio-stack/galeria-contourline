@@ -9,28 +9,13 @@ import path from "node:path";
 import type { PerfilUsuario } from "@/app/api/perfil/route";
 import { registrarAtividade } from "@/lib/atividade";
 import { acessoRH } from "@/lib/area-rh";
+import { lerPerfis as lerPerfisStore } from "@/lib/perfis-store";
 
 const ROOT = process.env.DRIVE_ROOT_FOLDER_ID!;
 const PERFIS_PATH = path.join(process.cwd(), "data", "perfis.json");
 
 async function lerTodosPerfis(): Promise<PerfilUsuario[]> {
-  try {
-    const raw = await fs.readFile(PERFIS_PATH, "utf-8");
-    return JSON.parse(raw);
-  } catch {
-    // tenta Drive
-  }
-
-  const token = await getAccessTokenFromEnv();
-  if (token && ROOT) {
-    try {
-      const perfis = await lerArquivoOculto<PerfilUsuario[]>(ROOT, "_perfis.json", token);
-      if (Array.isArray(perfis)) return perfis;
-    } catch {
-      // sem catalogo remoto
-    }
-  }
-  return [];
+  return lerPerfisStore();
 }
 
 export async function POST(req: NextRequest) {

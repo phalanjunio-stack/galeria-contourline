@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
     id: string;
     name: string;
     createdTime?: string;
-    imageMediaMetadata?: { time?: string };
+    imageMediaMetadata?: { time?: string; width?: number; height?: number; rotation?: number };
   };
 
   /** Extrai data YYYY-MM-DD priorizando EXIF (imageMediaMetadata.time) e
@@ -46,13 +46,13 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const todasFotos: { id: string; name: string; data: string | null }[] = [];
+    const todasFotos: { id: string; name: string; data: string | null; w?: number; h?: number }[] = [];
     let pageToken: string | undefined;
 
     do {
       const params = new URLSearchParams({
         q: `'${folderId}' in parents and mimeType contains 'image/' and trashed = false and not name contains '_banner_'`,
-        fields: "nextPageToken, files(id,name,createdTime,imageMediaMetadata(time))",
+        fields: "nextPageToken, files(id,name,createdTime,imageMediaMetadata(time,width,height,rotation))",
         pageSize: "1000",
         orderBy: "name",
       });
@@ -69,11 +69,15 @@ export async function GET(req: NextRequest) {
 
       const data = await res.json();
       const files: FotoRaw[] = data.files ?? [];
-      todasFotos.push(...files.map(f => ({
-        id: f.id,
-        name: f.name,
-        data: extrairData(f),
-      })));
+      todasFotos.push(...files.map(f => {
+        // Largura/altura reais (girando quando a foto está "deitada" no EXIF):
+        // a galeria reserva o espaço certo antes de carregar e nada "pula".
+        const m = f.imageMediaMetadata;
+        const deitada = m?.rotation === 1 || m?.rotation === 3;
+        const w = deitada ? m?.height : m?.width;
+        const h = deitada ? m?.width : m?.height;
+        return { id: f.id, name: f.name, data: extrairData(f), ...(w && h ? { w, h } : {}) };
+      }));
       pageToken = data.nextPageToken;
 
     } while (pageToken);

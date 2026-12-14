@@ -286,10 +286,6 @@ html[data-theme="dark"] .chip.is-active { color: #07131F; }
 }
 .ken-burns { animation: ken-burns 7s ease-out both; }
 
-@media (prefers-reduced-motion: reduce) {
-  .hero-progress, .ken-burns { animation: none; }
-  .event-tile, .event-tile .event-tile-img { transition: none; }
-}
 
 /* ── Notif dropdown ─────────────────────────────────────────────────────── */
 .tb-notif-dropdown {
@@ -894,3 +890,46 @@ html[data-theme="dark"] .event-card-secondary-button:hover {
 /* Splash "abrindo a galeria": barrinha indo e voltando */
 @keyframes carregando { 0% { left: -33%; } 100% { left: 100%; } }
 .animate-carregando { animation: carregando 1.2s ease-in-out infinite; }
+
+/* ── Galeria em pílulas (PilulasEventos): animação em framer-motion (mola elástica) ── */
+
+/* ── Carrossel em profundidade (CoverflowEventos) ──────────── */
+.coverflow-card { will-change: transform; }
+
+
+/* ── Galeria: entrada suave e brilho de carregamento ───────── */
+@keyframes revelar {
+  from { opacity: 0; transform: translateY(18px) scale(.97); filter: blur(6px); }
+  to   { opacity: 1; transform: none; filter: none; }
+}
+.animate-revelar { animation: revelar .7s cubic-bezier(.2,.8,.2,1) both; }
+
+@keyframes shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+.foto-shimmer {
+  background:
+    linear-gradient(100deg, transparent 30%, rgba(255,255,255,.35) 50%, transparent 70%) 0 0 / 200% 100%,
+    linear-gradient(135deg, rgba(26,74,128,.18), rgba(46,125,209,.18));
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+html[data-theme="dark"] .foto-shimmer {
+  background:
+    linear-gradient(100deg, transparent 30%, rgba(255,255,255,.08) 50%, transparent 70%) 0 0 / 200% 100%,
+    linear-gradient(135deg, rgba(26,74,128,.35), rgba(46,125,209,.25));
+}
+
+/* ── Revelar ao rolar (componente Revelar) ─────────────────── */
+.revelar-scroll { opacity: 0; transform: translateY(28px); filter: blur(4px);
+  transition: opacity .9s cubic-bezier(.2,.8,.2,1), transform .9s cubic-bezier(.2,.8,.2,1), filter .9s; }
+.revelar-scroll.revelado { opacity: 1; transform: none; filter: none; }
+
+
+/* ── Confete do aniversariante do dia (/funcionarios) ──────── */
+.confete {
+  position: absolute; top: -10px; width: 7px; height: 12px; border-radius: 2px; opacity: .85;
+  animation: confete-cai linear infinite;
+}
+@keyframes confete-cai {
+  0%   { transform: translateY(-10px) rotate(0deg); opacity: 0; }
+  10%  { opacity: .9; }
+  100% { transform: translateY(170px) rotate(540deg); opacity: 0; }
+}

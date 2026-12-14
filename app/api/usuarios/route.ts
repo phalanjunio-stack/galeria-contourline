@@ -4,30 +4,14 @@ import { lerArquivoOculto, salvarArquivoOculto } from "@/lib/drive";
 import type { PerfilUsuario } from "@/app/api/perfil/route";
 import fs from "fs";
 import path from "path";
+import { lerPerfis as lerPerfisStore, removerPerfil } from "@/lib/perfis-store";
 
 const ROOT_FOLDER  = process.env.DRIVE_ROOT_FOLDER_ID!;
 const PERFIS_PATH  = path.join(process.cwd(), "data", "perfis.json");
 const ADMIN_EMAILS = (process.env.ADMIN_EMAILS ?? "").split(",").map(e => e.trim().toLowerCase());
 
 async function lerTodos(): Promise<PerfilUsuario[]> {
-  // 1. Filesystem local (primário)
-  try {
-    if (fs.existsSync(PERFIS_PATH)) {
-      const raw = fs.readFileSync(PERFIS_PATH, "utf-8");
-      const data = JSON.parse(raw);
-      if (Array.isArray(data)) return data;
-    }
-  } catch { /* continua */ }
-
-  // 2. Drive como fallback
-  const token = (await getAccessTokenFromEnv()) ?? (await auth())?.accessToken as string | undefined;
-  if (token && ROOT_FOLDER) {
-    try {
-      const data = await lerArquivoOculto<PerfilUsuario[]>(ROOT_FOLDER, "_perfis.json", token);
-      if (Array.isArray(data)) return data;
-    } catch { /* continua */ }
-  }
-  return [];
+  return lerPerfisStore();
 }
 
 function salvarLocal(perfis: PerfilUsuario[]) {
@@ -113,17 +97,7 @@ export async function DELETE(req: NextRequest) {
   const email = req.nextUrl.searchParams.get("email");
   if (!email) return NextResponse.json({ error: "email obrigatório" }, { status: 400 });
 
-  const perfis  = await lerTodos();
-  const filtrado = perfis.filter((p) => p.email !== email);
-
-  // Salva no filesystem
-  salvarLocal(filtrado);
-
-  // Tenta salvar no Drive também
-  const token = (await getAccessTokenFromEnv()) ?? session.accessToken as string | undefined;
-  if (token && ROOT_FOLDER) {
-    salvarArquivoOculto(ROOT_FOLDER, "_perfis.json", filtrado, token).catch(() => {});
-  }
+  await removerPerfil(email);
 
   return NextResponse.json({ ok: true });
 }

@@ -2,12 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth, getAccessTokenFromEnv } from "@/auth";
 import { lerArquivoOculto, salvarArquivoOculto, deletarArquivoOculto } from "@/lib/drive";
 import { registrarAtividade } from "@/lib/atividade";
-import { verificarAcesso, lerPerfilLocal, mensagemRecusa } from "@/lib/posse";
+import { verificarAcesso, mensagemRecusa } from "@/lib/posse";
+import { lerPerfil } from "@/lib/perfis-store";
 import type { Session } from "next-auth";
 
 /** Admin, sessão Google do próprio e-mail, ou o aparelho dono do perfil simples. */
-function recusar(req: NextRequest, session: Session | null, email: string): NextResponse | null {
-  const acesso = verificarAcesso(req, session, email, lerPerfilLocal(email));
+async function recusar(req: NextRequest, session: Session | null, email: string): Promise<NextResponse | null> {
+  const acesso = verificarAcesso(req, session, email, await lerPerfil(email.trim().toLowerCase()));
   if (acesso.ok) return null;
   return NextResponse.json({ error: mensagemRecusa(acesso.motivo), protegido: true }, { status: 403 });
 }
@@ -38,7 +39,7 @@ export async function GET(req: NextRequest) {
   if (!email) return NextResponse.json(null);
 
   const session = await auth();
-  if (recusar(req, session, email)) return NextResponse.json(null);
+  if (await recusar(req, session, email)) return NextResponse.json(null);
   const token   = (await getAccessTokenFromEnv()) ?? session?.accessToken;
   if (!token) return NextResponse.json(null);
 
@@ -75,7 +76,7 @@ export async function PUT(req: NextRequest) {
       && session.user.email.toLowerCase().trim() !== email.toLowerCase().trim()) {
     return NextResponse.json({ error: "Email não corresponde à sessão" }, { status: 403 });
   }
-  const negado = recusar(req, session, email);
+  const negado = await recusar(req, session, email);
   if (negado) return negado;
 
   const key = `_mf_${email.toLowerCase().replace(/[^a-z0-9]/g, "_")}.json`;
@@ -134,7 +135,7 @@ export async function DELETE(req: NextRequest) {
       && session.user.email.toLowerCase().trim() !== email.toLowerCase().trim()) {
     return NextResponse.json({ error: "Email não corresponde à sessão" }, { status: 403 });
   }
-  const negado = recusar(req, session, email);
+  const negado = await recusar(req, session, email);
   if (negado) return negado;
 
   const token = (await getAccessTokenFromEnv()) ?? session?.accessToken;

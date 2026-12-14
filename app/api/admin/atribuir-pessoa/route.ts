@@ -6,6 +6,7 @@ import type { PerfilUsuario } from "@/app/api/perfil/route";
 import type { MeusFotosData, MeusFotosEvento } from "@/app/api/meu/fotos/route";
 import fs from "fs";
 import path from "path";
+import { lerPerfis as lerPerfisStore, salvarPerfil } from "@/lib/perfis-store";
 
 export const dynamic = "force-dynamic";
 
@@ -19,25 +20,6 @@ interface Body {
   eventoId: string;
   eventoNome: string;
   fotoIds: string[];           // fotos do cluster
-}
-
-function lerPerfisLocais(): PerfilUsuario[] {
-  try {
-    if (fs.existsSync(PERFIS_PATH)) {
-      const raw = fs.readFileSync(PERFIS_PATH, "utf-8");
-      const data = JSON.parse(raw);
-      if (Array.isArray(data)) return data;
-    }
-  } catch { /* */ }
-  return [];
-}
-
-function salvarPerfisLocais(perfis: PerfilUsuario[]) {
-  try {
-    const dir = path.dirname(PERFIS_PATH);
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(PERFIS_PATH, JSON.stringify(perfis, null, 2), "utf-8");
-  } catch { /* */ }
 }
 
 /**
@@ -81,7 +63,7 @@ export async function POST(req: NextRequest) {
 
   try {
     // ─── 1. Atualiza perfil (adiciona descriptor) ───────────────────────────
-    const perfis = lerPerfisLocais();
+    const perfis = await lerPerfisStore();
     let idx = perfis.findIndex(p => p.email?.toLowerCase() === email.toLowerCase());
     const agora = new Date().toISOString();
 
@@ -121,9 +103,7 @@ export async function POST(req: NextRequest) {
       };
     }
 
-    salvarPerfisLocais(perfis);
-    // Mirror pra Drive (best-effort, nao bloqueia)
-    salvarArquivoOculto(ROOT, "_perfis.json", perfis, token).catch(() => {});
+    await salvarPerfil(perfis[idx]); // banco (ou JSON) + backup automático
 
     // ─── 2. Atualiza _mf_{email}.json (merge fotos) ──────────────────────────
     if (Array.isArray(fotoIds) && fotoIds.length > 0) {
@@ -202,7 +182,7 @@ export async function DELETE(req: NextRequest) {
   try {
     // 1. Remove o descritor adicionado (o mais proximo do centroide do cluster)
     if (Array.isArray(descritor_medio) && descritor_medio.length === 128) {
-      const perfis = lerPerfisLocais();
+      const perfis = await lerPerfisStore();
       const idx = perfis.findIndex(p => p.email?.toLowerCase() === email.toLowerCase());
       if (idx !== -1) {
         const p = perfis[idx];
@@ -225,8 +205,7 @@ export async function DELETE(req: NextRequest) {
             descriptors: novos.length > 0 ? novos : undefined,
             atualizado_em: new Date().toISOString(),
           };
-          salvarPerfisLocais(perfis);
-          salvarArquivoOculto(ROOT, "_perfis.json", perfis, token).catch(() => {});
+          await salvarPerfil(perfis[idx]);
         }
       }
     }

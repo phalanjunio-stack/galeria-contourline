@@ -4,31 +4,13 @@ import { lerArquivoOculto } from "@/lib/drive";
 import type { PerfilUsuario } from "@/app/api/perfil/route";
 import fs from "fs";
 import path from "path";
+import { lerPerfis as lerPerfisStore } from "@/lib/perfis-store";
 
 const ROOT_FOLDER = process.env.DRIVE_ROOT_FOLDER_ID!;
 const PERFIS_PATH = path.join(process.cwd(), "data", "perfis.json");
 
 async function lerTodosPerfis(): Promise<PerfilUsuario[]> {
-  // 1. Filesystem local (primário)
-  try {
-    if (fs.existsSync(PERFIS_PATH)) {
-      const raw = fs.readFileSync(PERFIS_PATH, "utf-8");
-      const data = JSON.parse(raw);
-      if (Array.isArray(data) && data.length > 0) return data;
-    }
-  } catch { /* continua */ }
-
-  // 2. Drive como fallback
-  const serviceToken = await getAccessTokenFromEnv();
-  const token = serviceToken;
-  if (token && ROOT_FOLDER) {
-    try {
-      const data = await lerArquivoOculto<PerfilUsuario[]>(ROOT_FOLDER, "_perfis.json", token);
-      if (Array.isArray(data)) return data;
-    } catch { /* continua */ }
-  }
-
-  return [];
+  return lerPerfisStore();
 }
 
 /**

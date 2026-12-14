@@ -16,13 +16,17 @@
   "build": {
     "appId": "com.contourline.galeria",
     "productName": "Contourline",
-    "directories": { "output": "dist-desktop" },
+    "directories": {
+      "output": "dist-desktop"
+    },
     "files": [
       "electron/**/*",
       "package.json"
     ],
     "win": {
-      "target": ["nsis"],
+      "target": [
+        "nsis"
+      ],
       "icon": "electron/icons/icon.ico"
     },
     "nsis": {
@@ -31,16 +35,21 @@
       "createDesktopShortcut": true
     },
     "mac": {
-      "target": ["dmg"],
+      "target": [
+        "dmg"
+      ],
       "icon": "electron/icons/icon.icns",
       "category": "public.app-category.photography"
     },
     "linux": {
-      "target": ["AppImage"],
+      "target": [
+        "AppImage"
+      ],
       "icon": "electron/icons/icon.png"
     }
   },
   "dependencies": {
+    "@dnd-kit/core": "^6.3.1",
     "@types/nodemailer": "^8.0.0",
     "@types/qrcode": "^1.5.6",
     "@whiskeysockets/baileys": "^7.0.0-rc10",

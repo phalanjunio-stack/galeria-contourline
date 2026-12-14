@@ -122,6 +122,15 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       // ── Login Google ──────────────────────────────────────────────
       if (account?.provider === "google") {
         const email = (token.email ?? "") as string;
+
+        // Guarda o usuário no cadastro (banco SQL, se configurado) — fica salvo
+        // mesmo que ele ainda não tenha cadastrado o rosto.
+        if (email) {
+          try {
+            const { registrarLoginGoogle } = await import("@/lib/perfis-store");
+            await registrarLoginGoogle(email, token.name as string | undefined, token.picture as string | undefined);
+          } catch (e) { console.error("[auth] não consegui registrar o login:", e); }
+        }
         const ehAdmin = ADMIN_EMAILS.includes(email.toLowerCase());
         // O botão "Entrar com Google" do site pede só openid/email/profile (sem Drive).
         // Esse token não serve pro Drive, então só guardamos o que veio do login

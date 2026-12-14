@@ -6,6 +6,7 @@ import { lerArquivoOculto } from "@/lib/drive";
 import { lerEventosLocal } from "@/lib/eventos-cache";
 import type { EventoItem } from "@/app/api/eventos/route";
 import type { PerfilUsuario } from "@/app/api/perfil/route";
+import { lerPerfis as lerPerfisStore } from "@/lib/perfis-store";
 
 const ROOT = process.env.DRIVE_ROOT_FOLDER_ID!;
 const PERFIS_PATH = path.join(process.cwd(), "data", "perfis.json");
@@ -27,20 +28,7 @@ async function lerEventos(): Promise<EventoItem[]> {
 }
 
 async function lerPerfis(): Promise<PerfilUsuario[]> {
-  try {
-    const raw = await fs.readFile(PERFIS_PATH, "utf-8");
-    const perfis = JSON.parse(raw);
-    if (Array.isArray(perfis)) return perfis;
-  } catch { /* tenta Drive */ }
-
-  const token = await getAccessTokenFromEnv();
-  if (token && ROOT) {
-    try {
-      const perfis = await lerArquivoOculto<PerfilUsuario[]>(ROOT, "_perfis.json", token);
-      if (Array.isArray(perfis)) return perfis;
-    } catch { /* retorna vazio */ }
-  }
-  return [];
+  return lerPerfisStore();
 }
 
 export async function GET(req: NextRequest) {
