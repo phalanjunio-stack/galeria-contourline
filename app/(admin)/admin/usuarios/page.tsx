@@ -54,6 +54,25 @@ export default function AdminUsuariosPage() {
   const [busca,      setBusca]      = useState("");
   const [filtro,     setFiltro]     = useState<"todos" | "prontos" | "reforcar" | "sem_rosto" | "sem_sininho">("todos");
   const [removendo,  setRemovendo]  = useState<string | null>(null);
+  const [papeis,     setPapeis]     = useState<{ rh: string[]; leitores: string[] }>({ rh: [], leitores: [] });
+  const [salvandoPapel, setSalvandoPapel] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("/api/admin/papeis").then(r => r.ok ? r.json() : null).then(d => d && setPapeis(d)).catch(() => {});
+  }, []);
+
+  function papelDe(email: string): "usuario" | "leitor" | "rh" {
+    const e = email.toLowerCase();
+    return papeis.rh.includes(e) ? "rh" : papeis.leitores.includes(e) ? "leitor" : "usuario";
+  }
+
+  async function mudarPapel(email: string, papel: string) {
+    setSalvandoPapel(email);
+    const r = await fetch("/api/admin/papeis", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, papel }) });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) setPapeis({ rh: d.rh, leitores: d.leitores }); else alert(d.error ?? "Não consegui mudar o papel");
+    setSalvandoPapel(null);
+  }
 
   useEffect(() => {
     fetch("/api/usuarios")
@@ -289,10 +308,22 @@ export default function AdminUsuariosPage() {
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-100">
                         <ShieldCheck size={11} /> Admin
                       </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-400">
+                    ) : u.email.endsWith("@celular") ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-400" title="Entrou pelo celular — para ser do RH precisa entrar com Google">
                         Usuário
                       </span>
+                    ) : (
+                      <select value={papelDe(u.email)} disabled={salvandoPapel === u.email}
+                        onChange={(e) => mudarPapel(u.email, e.target.value)}
+                        title="Papel: Equipe do RH organiza as fotos dos funcionários; 'Vê fotos dos funcionários' só abre /funcionarios. A pessoa precisa entrar com Google."
+                        className={`rounded-full border px-2.5 py-1 text-xs font-semibold outline-none transition disabled:opacity-50 ${
+                          papelDe(u.email) === "rh" ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                          : papelDe(u.email) === "leitor" ? "border-sky-200 bg-sky-50 text-sky-700"
+                          : "border-gray-200 bg-gray-50 text-gray-500"}`}>
+                        <option value="usuario">Usuário</option>
+                        <option value="leitor">Vê fotos dos funcionários</option>
+                        <option value="rh">Equipe do RH</option>
+                      </select>
                     )}
                   </div>
 
