@@ -123,7 +123,7 @@ export async function POST(req: NextRequest) {
     }
 
     // ── Quadro: pessoas sem foto ainda e anotações do RH ────────
-    if (acao.startsWith("pendente-") || acao.startsWith("nota-")) {
+    if (acao.startsWith("pendente-") || acao.startsWith("nota-") || acao === "quadro-ordem") {
       const q = await lerQuadro(area, token);
       const agora = new Date().toISOString();
       if (acao === "pendente-add") {
@@ -143,6 +143,8 @@ export async function POST(req: NextRequest) {
         q.notas.unshift({ id: randomUUID(), texto, cor: String(body.cor ?? "amarelo"), autor: quem.nome, criado_em: agora });
       } else if (acao === "nota-del") {
         q.notas = q.notas.filter((n) => n.id !== body.nid);
+      } else if (acao === "quadro-ordem") {
+        q.ordem = Array.isArray(body.ordem) ? body.ordem.map(String).slice(0, 100) : [];
       } else {
         return NextResponse.json({ error: "Ação desconhecida" }, { status: 400 });
       }

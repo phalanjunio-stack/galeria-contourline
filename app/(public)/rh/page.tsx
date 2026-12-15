@@ -158,6 +158,14 @@ export default function AreaRHPage() {
                     </div>
                   ) : (
                     <div className="space-y-4">
+                      {/* Fotos soltas na pasta principal (sem setor) — aberta por padrão */}
+                      {(dados.organizar?.length ?? 0) > 0 && (
+                        <SetorCard key="organizar" fixo abertoInicial
+                          setor={{ id: area.folder_id, nome: "A organizar", fotos: dados.organizar ?? [] }}
+                          destinos={[{ id: area.folder_id, nome: "A organizar" }, ...setores.map((x) => ({ id: x.id, nome: x.nome }))]}
+                          onRecarregar={carregar} onErro={setErro} onAviso={avisar}
+                          onAcao={(rotulo, body, ok) => rodar(rotulo, () => acao(body), ok)} ocupado={ocupado} />
+                      )}
                       {setores.map((s) => (
                         <SetorCard key={s.id} setor={s} destinos={[{ id: area.folder_id, nome: "A organizar" }, ...setores.map((x) => ({ id: x.id, nome: x.nome }))]} onRecarregar={carregar} onErro={setErro} onAviso={avisar}
                           onAcao={(rotulo, body, ok) => rodar(rotulo, () => acao(body), ok)} ocupado={ocupado} />
@@ -263,12 +271,14 @@ function NovoSetor({ ocupado, onCriar }: { ocupado: boolean; onCriar: (nome: str
 }
 
 /* ── Setor: fotos em ordem alfabética, enviar, renomear, apagar ─ */
-function SetorCard({ setor, destinos, ocupado, onAcao, onRecarregar, onErro, onAviso }: {
+function SetorCard({ setor, destinos, ocupado, onAcao, onRecarregar, onErro, onAviso, fixo = false, abertoInicial = false }: {
   setor: Setor; destinos: { id: string; nome: string }[]; ocupado: string;
+  /** Pasta principal ("A organizar"): sem renomear/apagar */
+  fixo?: boolean; abertoInicial?: boolean;
   onAcao: (rotulo: string, body: Record<string, unknown>, ok?: string) => void;
   onRecarregar: () => Promise<void>; onErro: (e: string) => void; onAviso: (t: string) => void;
 }) {
-  const [aberto,    setAberto]    = useState(false);
+  const [aberto,    setAberto]    = useState(abertoInicial);
   const [busca,     setBusca]     = useState("");
   const [enviando,  setEnviando]  = useState<{ feitos: number; total: number } | null>(null);
   const [editNome,  setEditNome]  = useState<string | null>(null);
@@ -314,11 +324,13 @@ function SetorCard({ setor, destinos, ocupado, onAcao, onRecarregar, onErro, onA
           </span>
         </button>
         <div className="flex items-center gap-1.5">
+          {!fixo && (<>
           <button title="Renomear setor" onClick={() => setEditNome(editNome === null ? setor.nome : null)}
             className="rounded-lg p-2 text-[var(--ink-soft)] hover:bg-[var(--line)]"><Pencil size={15} /></button>
           <button title="Apagar setor"
             onClick={() => { if (confirm(`Apagar o setor "${setor.nome}" e as ${setor.fotos.length} fotos dele?\nVai pra lixeira do Drive (dá pra recuperar por 30 dias).`)) onAcao("apagar", { acao: "apagar", id: setor.id }, "Setor apagado"); }}
             className="rounded-lg p-2 text-[var(--ink-soft)] hover:bg-red-50 hover:text-red-500"><Trash2 size={15} /></button>
+          </>)}
           <input ref={inputRef} type="file" accept="image/*" multiple hidden onChange={e => enviar(e.target.files)} />
           <button disabled={!!enviando || !!ocupado} onClick={() => inputRef.current?.click()} className="btn-primary btn-sm disabled:opacity-50">
             {enviando ? <><Loader2 size={14} className="animate-spin" /> {enviando.feitos}/{enviando.total}</> : <><Upload size={14} /> Enviar fotos</>}
