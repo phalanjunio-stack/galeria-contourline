@@ -11,7 +11,7 @@ import {
 } from "@dnd-kit/core";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  Cake, Camera, CheckCircle2, ClipboardList, FolderInput, GripVertical, Loader2, Plus,
+  ChevronLeft, ChevronRight, Cake, Camera, CheckCircle2, ClipboardList, FolderInput, GripVertical, Loader2, Plus,
   StickyNote, Trash2, Upload, Users, X, Inbox, Hourglass, BadgeCheck, CalendarClock,
 } from "lucide-react";
 import { MESES, diasAte, ehHoje, fmtAniversario, partes } from "@/lib/aniversario";
@@ -25,7 +25,7 @@ export interface DadosQuadro {
   area: { id: string; folder_id: string };
   setores: SetorRH[];
   organizar: FotoRH[];
-  quadro: { pendentes: PendenteRH[]; notas: NotaRH[] };
+  quadro: { pendentes: PendenteRH[]; notas: NotaRH[]; ordem?: string[] };
 }
 type Acao = (body: Record<string, unknown>) => Promise<unknown>;
 interface Ctx { acao: Acao; recarregar: () => Promise<void>; avisar: (t: string) => void; erro: (t: string) => void }
@@ -221,7 +221,7 @@ function Notas({ notas, ctx }: { notas: NotaRH[]; ctx: Ctx }) {
 /* ═══════════════════════ QUADROS (KANBAN) ═══════════════════════ */
 export type Aba = "setores" | "andamento" | "lista";
 
-interface Arrastado { coluna: string; pessoa?: Pessoa; pendente?: PendenteRH }
+interface Arrastado { coluna: string; pessoa?: Pessoa; pendente?: PendenteRH; tipo?: "coluna"; titulo?: string }
 
 interface Coluna {
   id: string;
@@ -248,6 +248,8 @@ export function QuadroRH({ dados, ctx, aba }: { dados: DadosQuadro; ctx: Ctx; ab
   const [movidos, setMovidos] = useState<Record<string, { setorId?: string; etapa?: "tirada" | "pronto" }>>({});
   const [ativo, setAtivo] = useState<Arrastado | null>(null);
   const [editando, setEditando] = useState<Pessoa | null>(null);
+  // Ordem das colunas (só no quadro por setor) — o RH arrasta pela alça do título
+  const [ordemLocal, setOrdemLocal] = useState<string[] | null>(null);
 
   const sensores = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -262,7 +264,7 @@ export function QuadroRH({ dados, ctx, aba }: { dados: DadosQuadro; ctx: Ctx; ab
     return { ...p, setorId: m.setorId ?? p.setorId, setorNome, etapa: m.etapa ?? p.etapa };
   }), [dados, movidos]);
 
-  const colunas: Coluna[] = aba === "setores"
+  const colunasBase: Coluna[] = aba === "setores"
     ? [
         {
           id: dados.area.folder_id, titulo: "A organizar", icone: Inbox, cor: "#64748B", vazio: "Nada para organizar 🎉",
@@ -296,6 +298,24 @@ export function QuadroRH({ dados, ctx, aba }: { dados: DadosQuadro; ctx: Ctx; ab
         },
       ];
 
+  const ordem = ordemLocal ?? dados.quadro.ordem ?? [];
+  const colunas = aba === "setores" && ordem.length
+    ? [...colunasBase].sort((a, b) => {
+        const ia = ordem.indexOf(a.id), ib = ordem.indexOf(b.id);
+        return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
+      })
+    : colunasBase;
+
+  async function reordenar(de: string, para: string) {
+    const ids = colunas.map((c) => c.id);
+    const i = ids.indexOf(de), j = ids.indexOf(para);
+    if (i < 0 || j < 0 || i === j) return;
+    ids.splice(j, 0, ids.splice(i, 1)[0]);
+    setOrdemLocal(ids);
+    try { await ctx.acao({ acao: "quadro-ordem", ordem: ids }); ctx.avisar("Ordem das colunas salva"); }
+    catch (err) { setOrdemLocal(null); ctx.erro(`Não consegui salvar a ordem: ${err instanceof Error ? err.message : err}`); }
+  }
+
   function inicio(e: DragStartEvent) {
     setAtivo((e.active.data.current as Arrastado) ?? null);
   }
@@ -304,6 +324,10 @@ export function QuadroRH({ dados, ctx, aba }: { dados: DadosQuadro; ctx: Ctx; ab
     setAtivo(null);
     const origem = (e.active.data.current as { coluna: string })?.coluna;
     const destino = e.over?.id as string | undefined;
+    if ((e.active.data.current as Arrastado)?.tipo === "coluna") {
+      if (destino && destino !== origem) await reordenar(origem, destino);
+      return;
+    }
     const pessoa = (e.active.data.current as { pessoa?: Pessoa })?.pessoa;
     if (!destino || !pessoa || destino === origem) return;
     const col = colunas.find((c) => c.id === destino);
@@ -332,13 +356,18 @@ export function QuadroRH({ dados, ctx, aba }: { dados: DadosQuadro; ctx: Ctx; ab
         {" "}Clique num cartão para editar nome, aniversário e setor.
       </p>
       <DndContext sensors={sensores} collisionDetection={colisao} onDragStart={inicio} onDragEnd={fim} onDragCancel={() => setAtivo(null)}>
-        <div className="no-scrollbar -mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-4 lg:-mx-0 lg:px-0">
+        <PalcoRolavel>
           {colunas.map((c) => (
-            <ColunaView key={c.id} coluna={c} arrastando={ativo} ctx={ctx} dados={dados} onEditar={setEditando} />
+            <ColunaView key={c.id} coluna={c} arrastando={ativo} ctx={ctx} dados={dados} onEditar={setEditando}
+              reordenavel={aba === "setores"} />
           ))}
-        </div>
+        </PalcoRolavel>
         <DragOverlay dropAnimation={reduzir ? null : { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" }}>
-          {ativo && <CartaoVisual pessoa={ativo.pessoa} pendente={ativo.pendente} dados={dados} flutuando />}
+          {ativo?.tipo === "coluna"
+            ? <div className="flex w-72 rotate-[-2deg] items-center gap-2 rounded-2xl border border-[var(--accent)] bg-[var(--card-bg)] px-4 py-3 text-sm font-bold text-[var(--ink)] shadow-2xl">
+                <GripVertical size={15} className="text-[var(--accent)]" /> {ativo.titulo}
+              </div>
+            : ativo && <CartaoVisual pessoa={ativo.pessoa} pendente={ativo.pendente} dados={dados} flutuando />}
         </DragOverlay>
       </DndContext>
       <AnimatePresence>
@@ -348,11 +377,16 @@ export function QuadroRH({ dados, ctx, aba }: { dados: DadosQuadro; ctx: Ctx; ab
   );
 }
 
-function ColunaView({ coluna, arrastando, ctx, dados, onEditar }: {
-  coluna: Coluna; arrastando: Arrastado | null; ctx: Ctx; dados: DadosQuadro; onEditar: (p: Pessoa) => void;
+function ColunaView({ coluna, arrastando, ctx, dados, onEditar, reordenavel }: {
+  coluna: Coluna; arrastando: Arrastado | null; ctx: Ctx; dados: DadosQuadro; onEditar: (p: Pessoa) => void; reordenavel?: boolean;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: coluna.id });
-  const podeSoltar = !!arrastando?.pessoa && arrastando.coluna !== coluna.id && coluna.aceita(arrastando.coluna, "foto");
+  const { setNodeRef: refAlca, attributes: attrAlca, listeners: ouvintesAlca, isDragging: colunaArrastando } =
+    useDraggable({ id: `col:${coluna.id}`, data: { tipo: "coluna", coluna: coluna.id, titulo: coluna.titulo }, disabled: !reordenavel });
+  const movendoColuna = arrastando?.tipo === "coluna";
+  const podeSoltar = movendoColuna
+    ? arrastando.coluna !== coluna.id
+    : !!arrastando?.pessoa && arrastando.coluna !== coluna.id && coluna.aceita(arrastando.coluna, "foto");
   return (
     <div ref={setNodeRef}
       className={`flex w-72 shrink-0 snap-start flex-col rounded-2xl border transition-all duration-200 ${isOver && podeSoltar
@@ -360,7 +394,14 @@ function ColunaView({ coluna, arrastando, ctx, dados, onEditar }: {
         : podeSoltar
           ? "border-dashed border-[var(--accent)]/50 bg-[color-mix(in_srgb,var(--line)_35%,var(--card-bg))]"
           : "border-[var(--line)] bg-[color-mix(in_srgb,var(--line)_35%,var(--card-bg))]"}`}>
-      <div className="flex items-center gap-2 px-3 pb-2 pt-3">
+      <div className={`flex items-center gap-2 px-3 pb-2 pt-3 ${colunaArrastando ? "opacity-40" : ""}`}>
+        {reordenavel && (
+          <button type="button" ref={refAlca} {...attrAlca} {...ouvintesAlca} data-alca
+            title="Arraste para mudar a ordem das colunas" aria-label={`Mover a coluna ${coluna.titulo}`}
+            className="-ml-1 cursor-grab touch-none rounded-md p-1 text-[var(--ink-soft)]/50 transition hover:bg-[var(--line)] hover:text-[var(--ink)] active:cursor-grabbing">
+            <GripVertical size={15} />
+          </button>
+        )}
         <span className="grid h-7 w-7 place-items-center rounded-lg" style={{ backgroundColor: `${coluna.cor}1F`, color: coluna.cor }}><coluna.icone size={15} /></span>
         <h3 className="min-w-0 flex-1 truncate text-sm font-bold text-[var(--ink)]">{coluna.titulo}</h3>
         <motion.span key={coluna.itens.length} initial={{ scale: 1.3 }} animate={{ scale: 1 }}
@@ -385,7 +426,7 @@ function CartaoArrastavel({ chave, coluna, pessoa, pendente, dados, ctx, onEdita
 }) {
   const { setNodeRef, attributes, listeners, isDragging } = useDraggable({ id: chave, data: { coluna, pessoa, pendente }, disabled: !pessoa });
   return (
-    <motion.div layout="position" ref={setNodeRef} {...(pessoa ? { ...attributes, ...listeners } : {})}
+    <motion.div layout="position" ref={setNodeRef} data-cartao {...(pessoa ? { ...attributes, ...listeners } : {})}
       initial={{ opacity: 0, y: 8 }} animate={{ opacity: isDragging ? 0.3 : 1, y: 0 }} transition={{ duration: 0.25 }}
       onClick={() => { if (pessoa) onEditar(pessoa); }}
       className={`touch-manipulation outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${pessoa ? "cursor-grab active:cursor-grabbing" : ""} rounded-xl`}>
@@ -414,6 +455,46 @@ function CartaoVisual({ pessoa, pendente, dados, ctx, flutuando }: { pessoa?: Pe
         {pendente && ctx && <EnviarFotoPendente pendente={pendente} dados={dados} ctx={ctx} />}
       </div>
       {pessoa && !flutuando && <GripVertical size={15} className="shrink-0 text-[var(--ink-soft)]/40 transition group-hover:text-[var(--ink-soft)]" />}
+    </div>
+  );
+}
+
+/* ── Palco do quadro: rola para os lados agarrando o fundo, setas e barra visível ── */
+function PalcoRolavel({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const puxando = useRef<{ x: number; inicio: number } | null>(null);
+  const [agarrado, setAgarrado] = useState(false);
+
+  function baixar(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0 || e.pointerType !== "mouse") return;
+    // Só no fundo: cartões, alças, botões e campos continuam com o comportamento normal
+    if ((e.target as HTMLElement).closest("[data-cartao],[data-alca],button,input,select,textarea,a,form")) return;
+    puxando.current = { x: e.clientX, inicio: ref.current?.scrollLeft ?? 0 };
+    setAgarrado(true);
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  }
+  function mover(e: React.PointerEvent<HTMLDivElement>) {
+    if (!puxando.current || !ref.current) return;
+    ref.current.scrollLeft = puxando.current.inicio - (e.clientX - puxando.current.x);
+  }
+  function soltar() { puxando.current = null; setAgarrado(false); }
+  const rolar = (d: number) => ref.current?.scrollBy({ left: d, behavior: "smooth" });
+
+  return (
+    <div className="relative">
+      <div ref={ref} onPointerDown={baixar} onPointerMove={mover} onPointerUp={soltar} onPointerCancel={soltar}
+        className={`quadro-scroll -mx-4 flex gap-4 overflow-x-auto px-4 pb-3 lg:-mx-0 lg:px-0 ${agarrado ? "cursor-grabbing select-none" : "cursor-grab"}`}>
+        {children}
+        <div className="w-2 shrink-0" aria-hidden />
+      </div>
+      <button type="button" onClick={() => rolar(-340)} aria-label="Ver colunas à esquerda"
+        className="absolute -left-3 top-24 z-10 hidden h-10 w-10 place-items-center rounded-full border border-[var(--line)] bg-[var(--card-bg)] text-[var(--ink)] shadow-lg transition hover:scale-110 lg:grid">
+        <ChevronLeft size={18} />
+      </button>
+      <button type="button" onClick={() => rolar(340)} aria-label="Ver colunas à direita"
+        className="absolute -right-3 top-24 z-10 hidden h-10 w-10 place-items-center rounded-full border border-[var(--line)] bg-[var(--card-bg)] text-[var(--ink)] shadow-lg transition hover:scale-110 lg:grid">
+        <ChevronRight size={18} />
+      </button>
     </div>
   );
 }

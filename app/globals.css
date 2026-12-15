@@ -933,3 +933,9 @@ html[data-theme="dark"] .foto-shimmer {
   10%  { opacity: .9; }
   100% { transform: translateY(170px) rotate(540deg); opacity: 0; }
 }
+
+/* ── Quadro do RH: barra de rolagem lateral visível ─────────── */
+.quadro-scroll { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--accent) 45%, transparent) transparent; }
+.quadro-scroll::-webkit-scrollbar { height: 10px; }
+.quadro-scroll::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 999px; }
+.quadro-scroll::-webkit-scrollbar-track { background: transparent; }

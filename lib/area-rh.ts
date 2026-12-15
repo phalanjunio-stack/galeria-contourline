@@ -99,12 +99,17 @@ export async function lerOrganizar(area: EventoItem, token: string): Promise<Fot
 /* Quadro do RH: pessoas que ainda não têm foto + anotações (post-its) */
 export interface PessoaPendente { id: string; nome: string; setorId?: string; aniversario?: string; criado_em: string }
 export interface NotaRH { id: string; texto: string; cor: string; autor: string; criado_em: string }
-export interface QuadroRH { pendentes: PessoaPendente[]; notas: NotaRH[] }
+/** ordem = ids das colunas do quadro "Setores" na ordem escolhida pelo RH */
+export interface QuadroRH { pendentes: PessoaPendente[]; notas: NotaRH[]; ordem?: string[] }
 const ARQ_QUADRO = "_rh_quadro.json";
 
 export async function lerQuadro(area: EventoItem, token: string): Promise<QuadroRH> {
   const q = await lerArquivoOculto<QuadroRH>(area.folder_id, ARQ_QUADRO, token).catch(() => null);
-  return { pendentes: Array.isArray(q?.pendentes) ? q!.pendentes : [], notas: Array.isArray(q?.notas) ? q!.notas : [] };
+  return {
+    pendentes: Array.isArray(q?.pendentes) ? q!.pendentes : [],
+    notas: Array.isArray(q?.notas) ? q!.notas : [],
+    ordem: Array.isArray(q?.ordem) ? q!.ordem.filter((x): x is string => typeof x === "string") : [],
+  };
 }
 
 export async function salvarQuadro(area: EventoItem, q: QuadroRH, token: string) {
