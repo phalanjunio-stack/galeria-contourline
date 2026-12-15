@@ -100,20 +100,20 @@ export default function SiteHeader() {
           <NotificacoesBell email={emailNotif} />
 
           {session?.user ? (
-            <Link href="/perfil" className="ml-1.5" title={session.user.name ?? ""}>
+            <Link href="/perfil" className="ml-1.5 shrink-0" title={session.user.name ?? ""}>
               {session.user.image
                 ? <Image src={session.user.image} alt={session.user.name ?? ""} width={34} height={34}
-                    className="site-avatar rounded-full object-cover" unoptimized />
+                    className="site-avatar h-[34px] w-[34px] max-w-none rounded-full object-cover" unoptimized />
                 : <span className="site-avatar grid h-[34px] w-[34px] place-items-center rounded-full bg-[#2E7DD1] text-sm font-bold text-white">
                     {session.user.name?.[0]?.toUpperCase() ?? <User size={16} />}
                   </span>
               }
             </Link>
           ) : usuarioSimples ? (
-            <Link href="/perfil" className="ml-1.5" title={nomeSimples}>
+            <Link href="/perfil" className="ml-1.5 shrink-0" title={nomeSimples}>
               {fotoSimples
                 ? <img src={fotoSimples} alt={nomeSimples}
-                    className="site-avatar h-[34px] w-[34px] rounded-full object-cover" />
+                    className="site-avatar h-[34px] w-[34px] max-w-none rounded-full object-cover" />
                 : <span className="site-avatar grid h-[34px] w-[34px] place-items-center rounded-full bg-[#2E7DD1] text-sm font-bold text-white">
                     {inicialSimples}
                   </span>
