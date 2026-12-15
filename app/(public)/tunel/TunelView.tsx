@@ -6,23 +6,29 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  AnimatePresence, motion, useMotionValueEvent, useScroll, useSpring, useTransform, animate, type MotionValue,
+  AnimatePresence, motion, useMotionValue, useMotionValueEvent, useScroll, useSpring, useTransform, animate, type MotionValue,
 } from "framer-motion";
-import { ArrowDown, Download, Rewind, X, Images, Loader2 } from "lucide-react";
+import { ArrowDown, Download, Rewind, X, Images, Loader2, Hand } from "lucide-react";
 
 interface FotoTunel { id: string; evento: string; w?: number; h?: number }
-interface AnoTunel { ano: number; eventos: string[]; fotos: FotoTunel[] }
+interface CapituloEvento { evento: string; fotos: FotoTunel[] }
+interface AnoTunel { ano: number; eventos: string[]; fotos: FotoTunel[]; capitulos?: CapituloEvento[]; historia?: string }
 type Item = { tipo: "ano"; ano: number; eventos: string[] } | { tipo: "foto"; ano: number; foto: FotoTunel; k: number };
 
-const PASSO = 620;        // distância (px) entre itens no túnel
+const PASSO = 620;        // distância (px) até cada portal de ano
+const PASSO_FOTO = 380;   // distância entre fotos (mais juntas: cabem mais sem alongar demais)
 const INICIO = -900;      // onde a câmera começa
 const ANG_OURO = 2.39996; // ângulo de ouro: espalha as fotos em volta do túnel sem repetir
 const LONGE = -5200;      // a partir daqui o item começa a aparecer (lá no fundo)
 const PERTO = 700;        // depois daqui o item já passou pela câmera
 
 // Índices dos itens que estão dentro do túnel visível para a câmera na posição c
-function faixaVisivel(c: number): [number, number] {
-  return [Math.max(0, Math.floor((c - PERTO) / PASSO)), Math.ceil((c - LONGE) / PASSO) + 1];
+function faixaVisivel(pos: number[], c: number): [number, number] {
+  let a = 0;
+  while (a < pos.length && pos[a] < c - PERTO) a++;
+  let b = a;
+  while (b < pos.length && pos[b] <= c - LONGE) b++;
+  return [Math.max(0, a - 1), b + 1];
 }
 
 export default function TunelView() {
@@ -47,6 +53,14 @@ export default function TunelView() {
     return l;
   }, [anos]);
 
+  // Profundidade de cada item no túnel (portais mais afastados, fotos mais juntas)
+  const pos = useMemo(() => {
+    const p: number[] = [];
+    let z = 0;
+    itens.forEach((it, i) => { if (i > 0) z += it.tipo === "ano" ? PASSO : PASSO_FOTO; p.push(z); });
+    return p;
+  }, [itens]);
+
   const primeiro = anos?.[0]?.ano ?? 2022;
   const ultimo = anos?.[anos.length - 1]?.ano ?? 2026;
 
@@ -54,19 +68,19 @@ export default function TunelView() {
   const tunel = useRef<HTMLDivElement>(null);
   const { scrollYProgress } = useScroll({ target: tunel, offset: ["start start", "end end"] });
   const suave = useSpring(scrollYProgress, { stiffness: 70, damping: 22, mass: 0.6 });
-  const fim = Math.max(1, itens.length - 1) * PASSO + 500;
+  const fim = (pos[pos.length - 1] ?? PASSO) + 500;
   const camera = useTransform(suave, (p) => INICIO + p * (fim - INICIO));
 
   // Ano atual (para o painel e a linha do tempo)
   // Só ficam montados os itens perto da câmera (os outros nem existem na página) —
   // assim cada quadro anima ~10 itens em vez de 60.
   const [anoAtual, setAnoAtual] = useState<number | null>(null);
-  const [janela, setJanela] = useState<[number, number]>(() => faixaVisivel(INICIO));
+  const [janela, setJanela] = useState<[number, number]>([0, 14]);
   useMotionValueEvent(camera, "change", (c) => {
     let atual: number | null = null;
-    for (let i = 0; i < itens.length; i++) if (i * PASSO <= c + 350) atual = itens[i].ano;
+    for (let i = 0; i < itens.length; i++) if (pos[i] <= c + 350) atual = itens[i].ano;
     setAnoAtual((a) => (a === atual ? a : atual));
-    const [a, b] = faixaVisivel(c);
+    const [a, b] = faixaVisivel(pos, c);
     setJanela((j) => (j[0] === a && j[1] === b ? j : [a, b]));
   });
 
@@ -74,7 +88,7 @@ export default function TunelView() {
     const i = itens.findIndex((it) => it.tipo === "ano" && it.ano === ano);
     const el = tunel.current;
     if (i < 0 || !el) return;
-    const alvoCam = i * PASSO - 300;
+    const alvoCam = pos[i] - 300;
     const p = (alvoCam - INICIO) / (fim - INICIO);
     const topo = el.offsetTop + p * (el.offsetHeight - window.innerHeight);
     window.scrollTo({ top: topo, behavior: "smooth" });
@@ -113,14 +127,14 @@ export default function TunelView() {
 
       {/* ── O túnel ───────────────────────────────────── */}
       {/* o trilho existe desde o início (a rolagem precisa medi-lo); o conteúdo entra quando as fotos chegam */}
-      <div ref={tunel} style={{ height: anos ? `${Math.max(3, itens.length) * 55}vh` : "1px" }} className="relative">
+      <div ref={tunel} style={{ height: anos ? `${Math.max(3, (fim - INICIO) / PASSO) * 55}vh` : "1px" }} className="relative">
         {anos && (
           <div className="sticky top-0 h-[100svh] overflow-hidden [perspective:900px]">
             <div aria-hidden className="tunel-aneis absolute inset-0" />
-            <div className="absolute inset-0 [transform-style:preserve-3d]">
+            <div className="pointer-events-none absolute inset-0 [transform-style:preserve-3d]">
               {itens.map((it, i) => i < janela[0] || i > janela[1] ? null : it.tipo === "ano"
-                ? <Portal key={`a${it.ano}`} i={i} camera={camera} ano={it.ano} />
-                : <Polaroid key={it.foto.id} i={i} camera={camera} item={it} primeiro={primeiro} ultimo={ultimo}
+                ? <Portal key={`a${it.ano}`} z0={pos[i]} camera={camera} ano={it.ano} />
+                : <Polaroid key={it.foto.id} z0={pos[i]} camera={camera} item={it} primeiro={primeiro} ultimo={ultimo}
                     onAbrir={() => setAberta({ foto: it.foto, ano: it.ano })} />)}
             </div>
 
@@ -143,6 +157,13 @@ export default function TunelView() {
               )}
             </AnimatePresence>
 
+            {/* Dica de interação */}
+            <p className="pointer-events-none absolute inset-x-0 bottom-40 flex justify-center lg:bottom-6">
+              <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/45 px-4 py-2 text-xs text-white/75">
+                <Hand size={14} /> Toque para ampliar · arraste a foto para o lado
+              </span>
+            </p>
+
             {/* Linha do tempo (pular para um ano) */}
             <div className="absolute right-2 top-1/2 -translate-y-1/2 sm:right-5">
               <div className="flex flex-col items-center gap-1 rounded-full border border-white/15 bg-black/40 p-1 backdrop-blur">
@@ -158,6 +179,9 @@ export default function TunelView() {
           </div>
         )}
       </div>
+
+      {/* ── Capítulos: a história ano a ano ──────────── */}
+      {anos && <Capitulos anos={anos} primeiro={primeiro} ultimo={ultimo} onAbrir={(foto, ano) => setAberta({ foto, ano })} />}
 
       {/* ── Fim ───────────────────────────────────────── */}
       {anos && (
@@ -226,8 +250,8 @@ export default function TunelView() {
 }
 
 /* Portal do ano: anel de luz com o ano gigante */
-function Portal({ i, camera, ano }: { i: number; camera: MotionValue<number>; ano: number }) {
-  const z = useTransform(camera, (c) => c - i * PASSO);
+function Portal({ z0, camera, ano }: { z0: number; camera: MotionValue<number>; ano: number }) {
+  const z = useTransform(camera, (c) => c - z0);
   const opacity = useTransform(z, [LONGE, -3600, -300, 450, PERTO], [0, 1, 1, 0.25, 0]);
   const transform = useTransform(z, (v) => `translate(-50%, -50%) translate3d(0, 0, ${v}px)`);
   return (
@@ -237,19 +261,24 @@ function Portal({ i, camera, ano }: { i: number; camera: MotionValue<number>; an
   );
 }
 
-/* Foto em moldura de polaroid, com filtro de época */
-function Polaroid({ i, camera, item, primeiro, ultimo, onAbrir }: {
-  i: number; camera: MotionValue<number>; item: Extract<Item, { tipo: "foto" }>; primeiro: number; ultimo: number; onAbrir: () => void;
+/* Foto em moldura de polaroid, com filtro de época. Dá para arrastar para o lado. */
+function Polaroid({ z0, camera, item, primeiro, ultimo, onAbrir }: {
+  z0: number; camera: MotionValue<number>; item: Extract<Item, { tipo: "foto" }>; primeiro: number; ultimo: number; onAbrir: () => void;
 }) {
   const ang = item.k * ANG_OURO;
   const raioX = 30 + (item.k % 3) * 4;   // vw
   const raioY = 26 + (item.k % 2) * 6;   // vh
   const x = Math.cos(ang) * raioX, y = Math.sin(ang) * raioY;
   const giro = ((item.k * 37) % 14) - 7;
-  const z = useTransform(camera, (c) => c - i * PASSO);
+  const z = useTransform(camera, (c) => c - z0);
   const opacity = useTransform(z, [LONGE, -3600, 250, 650], [0, 1, 1, 0]);
   const transform = useTransform(z, (v) => `translate(-50%, -50%) translate3d(${x}vw, ${y}vh, ${v}px) rotateZ(${giro}deg)`);
   const pointerEvents = useTransform(z, (v) => (v > -1800 && v < 500 ? "auto" : "none"));
+
+  // Arrastar: a foto desliza para o lado e gira um pouco, como uma foto de verdade na mesa
+  const arrasteX = useMotionValue(0);
+  const inclina = useTransform(arrasteX, [-400, 0, 400], [-18, 0, 18]);
+  const arrastou = useRef(false);
 
   // Época: quanto mais antigo, mais sépia e menos cor
   const t = (item.ano - primeiro) / Math.max(1, ultimo - primeiro); // 0 = começo, 1 = hoje
@@ -257,19 +286,85 @@ function Polaroid({ i, camera, item, primeiro, ultimo, onAbrir }: {
   const vertical = item.foto.w && item.foto.h ? item.foto.h > item.foto.w : false;
 
   return (
-    <motion.button type="button" onClick={onAbrir} style={{ transform, opacity, pointerEvents, willChange: "transform, opacity" }}
-      className="absolute left-1/2 top-1/2 rounded-[3px] p-2 pb-9 text-left shadow-[0_20px_50px_-10px_rgba(0,0,0,0.8)] transition-[box-shadow] hover:shadow-[0_0_0_3px_#F5C26B,0_20px_50px_-10px_rgba(0,0,0,0.8)]"
-      aria-label={`${item.foto.evento}, ${item.ano} — ampliar`}>
-      <span className="absolute inset-0 rounded-[3px]" style={{ backgroundColor: "#F7F3EA" }} />
-      <span className={`relative block overflow-hidden ${vertical ? "h-[34vmin] w-[25vmin]" : "h-[25vmin] w-[34vmin]"}`}>
-        <img src={`/api/thumb?id=${item.foto.id}&sz=600`} alt="" decoding="async" draggable={false}
-          style={{ filter: filtro }} className="h-full w-full object-cover" />
-        {/* data carimbada, estilo câmera antiga */}
-        <span className="absolute bottom-1 right-1.5 font-mono text-[10px] font-bold tracking-wider text-[#FF9A3C] [text-shadow:0_0_4px_rgba(255,120,0,0.9)]">
-          {"'"}{String(item.ano).slice(2)}
+    <motion.div style={{ transform, opacity, pointerEvents, willChange: "transform, opacity" }} className="absolute left-1/2 top-1/2">
+      <motion.button type="button" drag="x" dragElastic={0.15} dragTransition={{ power: 0.35, timeConstant: 260 }}
+        style={{ x: arrasteX, rotate: inclina }}
+        onDragStart={() => { arrastou.current = true; }}
+        onDragEnd={() => { setTimeout(() => { arrastou.current = false; }, 0); }}
+        onClick={() => { if (!arrastou.current) onAbrir(); }}
+        whileDrag={{ scale: 1.06, cursor: "grabbing" }}
+        className="relative block cursor-grab rounded-[3px] p-2 pb-9 text-left shadow-[0_20px_50px_-10px_rgba(0,0,0,0.8)] transition-[box-shadow] hover:shadow-[0_0_0_3px_#F5C26B,0_20px_50px_-10px_rgba(0,0,0,0.8)]"
+        aria-label={`${item.foto.evento}, ${item.ano} — ampliar (arraste para o lado para tirar da frente)`}>
+        <span className="absolute inset-0 rounded-[3px]" style={{ backgroundColor: "#F7F3EA" }} />
+        <span className={`relative block overflow-hidden ${vertical ? "h-[34vmin] w-[25vmin]" : "h-[25vmin] w-[34vmin]"}`}>
+          <img src={`/api/thumb?id=${item.foto.id}&sz=600`} alt="" decoding="async" draggable={false}
+            style={{ filter: filtro }} className="pointer-events-none h-full w-full object-cover" />
+          {/* data carimbada, estilo câmera antiga */}
+          <span className="absolute bottom-1 right-1.5 font-mono text-[10px] font-bold tracking-wider text-[#FF9A3C] [text-shadow:0_0_4px_rgba(255,120,0,0.9)]">
+            {"'"}{String(item.ano).slice(2)}
+          </span>
         </span>
-      </span>
-      <span className="relative mt-1.5 block max-w-[30vmin] truncate font-[cursive] text-xs text-[#3B3226] sm:text-sm">{item.foto.evento}</span>
-    </motion.button>
+        <span className="relative mt-1.5 block max-w-[30vmin] truncate font-[cursive] text-xs text-[#3B3226] sm:text-sm">{item.foto.evento}</span>
+      </motion.button>
+    </motion.div>
+  );
+}
+
+/* Depois do túnel: um capítulo por ano, com a história (se o admin escreveu) e as fotos de cada evento */
+function Capitulos({ anos, primeiro, ultimo, onAbrir }: {
+  anos: AnoTunel[]; primeiro: number; ultimo: number; onAbrir: (foto: FotoTunel, ano: number) => void;
+}) {
+  return (
+    <section className="relative px-4 pb-10 pt-24 sm:px-8">
+      <div className="mx-auto max-w-6xl">
+        <motion.div initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-80px" }} transition={{ duration: 0.8 }}
+          className="mb-16 text-center">
+          <p className="text-xs font-bold uppercase tracking-[0.3em] text-[#8FC2F5]">Capítulos</p>
+          <h2 className="font-display mt-3 text-4xl font-extrabold sm:text-5xl">A história, ano a ano</h2>
+        </motion.div>
+
+        <div className="relative">
+          {/* fio da linha do tempo */}
+          <div aria-hidden className="absolute bottom-0 left-[11px] top-2 w-px bg-gradient-to-b from-[#8FC2F5]/60 via-white/15 to-transparent sm:left-[15px]" />
+          {anos.map((a) => {
+            const t = (a.ano - primeiro) / Math.max(1, ultimo - primeiro);
+            const filtro = `sepia(${(0.55 * (1 - t)).toFixed(2)}) saturate(${(0.8 + 0.3 * t).toFixed(2)})`;
+            const capitulos = (a.capitulos ?? []).filter((c) => c.fotos.length);
+            return (
+              <article key={a.ano} id={`capitulo-${a.ano}`} className="relative mb-20 scroll-mt-24 pl-10 sm:pl-14">
+                <span aria-hidden className="absolute left-0 top-3 h-6 w-6 rounded-full border-2 border-[#8FC2F5] bg-[#05070D] shadow-[0_0_20px_rgba(143,194,245,0.6)] sm:h-8 sm:w-8" />
+                <motion.h3 initial={{ opacity: 0, x: -20 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true, margin: "-60px" }} transition={{ duration: 0.6 }}
+                  className="font-display text-5xl font-extrabold text-white/95 sm:text-7xl">{a.ano}</motion.h3>
+                {a.historia && (
+                  <motion.p initial={{ opacity: 0, y: 12 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-60px" }} transition={{ duration: 0.7, delay: 0.1 }}
+                    className="mt-4 max-w-2xl whitespace-pre-line text-base leading-relaxed text-white/75 sm:text-lg">{a.historia}</motion.p>
+                )}
+
+                <div className="mt-8 space-y-10">
+                  {capitulos.map((c) => (
+                    <motion.div key={c.evento} initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-60px" }} transition={{ duration: 0.6 }}>
+                      <p className="mb-3 flex items-center gap-2 font-mono text-sm text-[#F5C26B]">
+                        <span className="h-px w-6 bg-[#F5C26B]/60" /> {c.evento}
+                      </p>
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3 lg:grid-cols-5">
+                        {c.fotos.map((f, j) => (
+                          <button key={f.id} type="button" onClick={() => onAbrir(f, a.ano)}
+                            className={`group relative overflow-hidden rounded-lg bg-white/5 ${j === 0 ? "col-span-2 row-span-2 aspect-[4/3] sm:aspect-auto" : "aspect-square"}`}
+                            aria-label={`${c.evento}, ${a.ano} — ampliar`}>
+                            <img src={`/api/thumb?id=${f.id}&sz=${j === 0 ? 800 : 400}`} alt="" loading="lazy" decoding="async"
+                              style={{ ["--filtro" as string]: filtro }}
+                              className="h-full w-full object-cover transition duration-500 [filter:var(--filtro)] group-hover:scale-105 group-hover:[filter:none]" />
+                          </button>
+                        ))}
+                      </div>
+                    </motion.div>
+                  ))}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </div>
+    </section>
   );
 }
