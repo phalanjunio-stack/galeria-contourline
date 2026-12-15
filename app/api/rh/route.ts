@@ -24,13 +24,17 @@ export async function GET() {
   if (!quem) return negado();
   try {
     const token = await tokenServidor();
+    // Tudo em paralelo: papéis, setores e (assim que se sabe a pasta) "A organizar" + quadro.
+    const pPapeis = quem.isAdmin ? lerPapeis(true) : Promise.resolve(null);
     const r = await sincronizarArea(token);
-    const papeis = quem.isAdmin ? await lerPapeis(true) : null;
+    const [papeis, [organizar, quadro]] = await Promise.all([
+      pPapeis,
+      r
+        ? Promise.all([lerOrganizar(r.area, token), lerQuadro(r.area, token)])
+        : Promise.resolve([[], { pendentes: [], notas: [] }] as const),
+    ]);
     const equipe = papeis?.rh;
     const leitores = papeis?.leitores;
-    const [organizar, quadro] = r
-      ? await Promise.all([lerOrganizar(r.area, token), lerQuadro(r.area, token)])
-      : [[], { pendentes: [], notas: [] }];
     return NextResponse.json({
       usuario: quem,
       area: r ? { id: r.area.id, nome: r.area.nome, senha: r.area.senha ?? "", folder_id: r.area.folder_id } : null,

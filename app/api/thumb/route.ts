@@ -17,6 +17,27 @@ function guardar(chave: string, data: ArrayBuffer, type: string) {
   cache.set(chave, { data, type, ts: Date.now() });
 }
 
+// Quando o servidor de miniaturas do Drive falha, pula ele por um tempo
+// (evita uma ida e volta perdida em cada foto).
+let pularMiniDriveAte = 0;
+// thumbnailLink de cada arquivo (vale algumas horas no Google): evita perguntar de novo
+// quando a mesma foto é pedida em outro tamanho.
+const links = new Map<string, { link: string; ts: number }>();
+const TTL_LINK = 1000 * 60 * 60;
+// Pedidos iguais ao mesmo tempo esperam o mesmo trabalho.
+const emAndamento = new Map<string, Promise<{ data: ArrayBuffer; type: string } | NextResponse>>();
+const TAMANHOS = [120, 160, 200, 300, 400, 500, 600, 800, 1000, 1200, 1600, 2000, 2400];
+
+/** Já tem essa foto no cache num tamanho maior? Então só reduz aqui (milissegundos). */
+function maiorNoCache(id: string, largura: number) {
+  for (const t of TAMANHOS) {
+    if (t <= largura) continue;
+    const c = cache.get(`${id}_${t}`);
+    if (c && Date.now() - c.ts < TTL) return c;
+  }
+  return null;
+}
+
 function paraArrayBuffer(b: Buffer): ArrayBuffer {
   return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
 }
@@ -51,6 +72,35 @@ export async function GET(req: NextRequest) {
     });
   }
 
+  const pendente = emAndamento.get(cacheKey);
+  if (pendente) {
+    const r = await pendente;
+    if (r instanceof NextResponse) return r;
+    return new NextResponse(r.data, { headers: { "Content-Type": r.type, "Cache-Control": cacheHeader, "X-Cache": "SHARED" } });
+  }
+  const trabalho = buscar(id, original, largura, cacheKey);
+  emAndamento.set(cacheKey, trabalho);
+  try {
+    const r = await trabalho;
+    if (r instanceof NextResponse) return r;
+    return new NextResponse(r.data, { headers: { "Content-Type": r.type, "Cache-Control": cacheHeader, "X-Cache": "MISS" } });
+  } finally {
+    emAndamento.delete(cacheKey);
+  }
+}
+
+async function buscar(id: string, original: boolean, largura: number, cacheKey: string): Promise<{ data: ArrayBuffer; type: string } | NextResponse> {
+  if (!original) {
+    const maior = maiorNoCache(id, largura);
+    if (maior) {
+      try {
+        const data = await reduzir(maior.data, largura);
+        guardar(cacheKey, data, "image/jpeg");
+        return { data, type: "image/jpeg" };
+      } catch { /* segue o caminho normal */ }
+    }
+  }
+
   const session = await auth();
   // Service account primeiro — sempre fresco; OAuth expira em 1 hora
   const accessToken = (await getAccessTokenFromEnv()) ?? session?.accessToken;
@@ -63,18 +113,31 @@ export async function GET(req: NextRequest) {
 
     if (!original) {
       // 1) Servidor de miniaturas do Drive (rápido, mas nem sempre tem a miniatura pronta)
-      const thumbRes = await fetch(`https://drive.google.com/thumbnail?id=${id}&sz=w${largura}`, { headers });
-      const ct = thumbRes.headers.get("content-type") ?? "";
-      // Drive ocasionalmente retorna 200 + text/html (página de erro). Só aceita imagem real.
-      if (thumbRes.ok && ct.startsWith("image/")) {
-        data = await thumbRes.arrayBuffer();
-        type = ct;
+      if (Date.now() >= pularMiniDriveAte) {
+        const thumbRes = await fetch(`https://drive.google.com/thumbnail?id=${id}&sz=w${largura}`, { headers });
+        const ct = thumbRes.headers.get("content-type") ?? "";
+        // Drive ocasionalmente retorna 200 + text/html (página de erro). Só aceita imagem real.
+        if (thumbRes.ok && ct.startsWith("image/")) {
+          data = await thumbRes.arrayBuffer();
+          type = ct;
+        } else {
+          pularMiniDriveAte = Date.now() + 15 * 60_000;
+        }
       }
 
       // 2) thumbnailLink do arquivo, no tamanho pedido
       if (!data) {
-        const meta = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?fields=thumbnailLink&supportsAllDrives=true`, { headers });
-        const link = meta.ok ? ((await meta.json()) as { thumbnailLink?: string }).thumbnailLink : undefined;
+        let link: string | undefined;
+        const guardado = links.get(id);
+        if (guardado && Date.now() - guardado.ts < TTL_LINK) link = guardado.link;
+        else {
+          const meta = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?fields=thumbnailLink&supportsAllDrives=true`, { headers });
+          link = meta.ok ? ((await meta.json()) as { thumbnailLink?: string }).thumbnailLink : undefined;
+          if (link) {
+            if (links.size > 5000) links.clear();
+            links.set(id, { link, ts: Date.now() });
+          }
+        }
         if (link) {
           const r = await fetch(link.replace(/=s\d+[^/]*$/, `=s${largura}`), { headers });
           const ct2 = r.headers.get("content-type") ?? "";
@@ -108,9 +171,7 @@ export async function GET(req: NextRequest) {
 
     if (!original || data.byteLength < 8_000_000) guardar(cacheKey, data, type);
 
-    return new NextResponse(data, {
-      headers: { "Content-Type": type, "Cache-Control": cacheHeader, "X-Cache": "MISS" },
-    });
+    return { data, type };
   } catch {
     return new NextResponse("Erro interno", { status: 500 });
   }
