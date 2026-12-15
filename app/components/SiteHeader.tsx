@@ -14,6 +14,7 @@ const navPublic = [
   { href: "/eventos",       label: "Eventos" },
   { href: "/minhas-fotos",  label: "Minhas fotos" },
   { href: "/buscar-pessoa", label: "Buscar por rosto" },
+  { href: "/tunel",         label: "Túnel do tempo" },
 ];
 
 const navLogado = [
