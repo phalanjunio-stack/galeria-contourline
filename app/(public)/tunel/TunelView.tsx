@@ -17,6 +17,13 @@ type Item = { tipo: "ano"; ano: number; eventos: string[] } | { tipo: "foto"; an
 const PASSO = 620;        // distância (px) entre itens no túnel
 const INICIO = -900;      // onde a câmera começa
 const ANG_OURO = 2.39996; // ângulo de ouro: espalha as fotos em volta do túnel sem repetir
+const LONGE = -5200;      // a partir daqui o item começa a aparecer (lá no fundo)
+const PERTO = 700;        // depois daqui o item já passou pela câmera
+
+// Índices dos itens que estão dentro do túnel visível para a câmera na posição c
+function faixaVisivel(c: number): [number, number] {
+  return [Math.max(0, Math.floor((c - PERTO) / PASSO)), Math.ceil((c - LONGE) / PASSO) + 1];
+}
 
 export default function TunelView() {
   const [anos, setAnos] = useState<AnoTunel[] | null>(null);
@@ -51,11 +58,16 @@ export default function TunelView() {
   const camera = useTransform(suave, (p) => INICIO + p * (fim - INICIO));
 
   // Ano atual (para o painel e a linha do tempo)
+  // Só ficam montados os itens perto da câmera (os outros nem existem na página) —
+  // assim cada quadro anima ~10 itens em vez de 60.
   const [anoAtual, setAnoAtual] = useState<number | null>(null);
+  const [janela, setJanela] = useState<[number, number]>(() => faixaVisivel(INICIO));
   useMotionValueEvent(camera, "change", (c) => {
     let atual: number | null = null;
     for (let i = 0; i < itens.length; i++) if (i * PASSO <= c + 350) atual = itens[i].ano;
     setAnoAtual((a) => (a === atual ? a : atual));
+    const [a, b] = faixaVisivel(c);
+    setJanela((j) => (j[0] === a && j[1] === b ? j : [a, b]));
   });
 
   function irParaAno(ano: number) {
@@ -106,7 +118,7 @@ export default function TunelView() {
           <div className="sticky top-0 h-[100svh] overflow-hidden [perspective:900px]">
             <div aria-hidden className="tunel-aneis absolute inset-0" />
             <div className="absolute inset-0 [transform-style:preserve-3d]">
-              {itens.map((it, i) => it.tipo === "ano"
+              {itens.map((it, i) => i < janela[0] || i > janela[1] ? null : it.tipo === "ano"
                 ? <Portal key={`a${it.ano}`} i={i} camera={camera} ano={it.ano} />
                 : <Polaroid key={it.foto.id} i={i} camera={camera} item={it} primeiro={primeiro} ultimo={ultimo}
                     onAbrir={() => setAberta({ foto: it.foto, ano: it.ano })} />)}
@@ -216,11 +228,11 @@ export default function TunelView() {
 /* Portal do ano: anel de luz com o ano gigante */
 function Portal({ i, camera, ano }: { i: number; camera: MotionValue<number>; ano: number }) {
   const z = useTransform(camera, (c) => c - i * PASSO);
-  const opacity = useTransform(z, [-5200, -3600, -300, 450, 700], [0, 1, 1, 0.25, 0]);
+  const opacity = useTransform(z, [LONGE, -3600, -300, 450, PERTO], [0, 1, 1, 0.25, 0]);
   const transform = useTransform(z, (v) => `translate(-50%, -50%) translate3d(0, 0, ${v}px)`);
   return (
-    <motion.div style={{ transform, opacity }} className="pointer-events-none absolute left-1/2 top-1/2 grid h-[78vmin] w-[78vmin] place-items-center rounded-full border-2 border-[#8FC2F5]/50 shadow-[0_0_80px_10px_rgba(143,194,245,0.35),inset_0_0_80px_10px_rgba(143,194,245,0.25)]">
-      <span className="font-display text-[22vmin] font-extrabold leading-none text-white/90 drop-shadow-[0_0_40px_rgba(143,194,245,0.8)]">{ano}</span>
+    <motion.div style={{ transform, opacity, willChange: "transform, opacity" }} className="pointer-events-none absolute left-1/2 top-1/2 grid h-[78vmin] w-[78vmin] place-items-center rounded-full border-2 border-[#8FC2F5]/50 shadow-[0_0_80px_10px_rgba(143,194,245,0.35),inset_0_0_80px_10px_rgba(143,194,245,0.25)]">
+      <span className="font-display text-[22vmin] font-extrabold leading-none text-white/90 [text-shadow:0_0_40px_rgba(143,194,245,0.8)]">{ano}</span>
     </motion.div>
   );
 }
@@ -235,7 +247,7 @@ function Polaroid({ i, camera, item, primeiro, ultimo, onAbrir }: {
   const x = Math.cos(ang) * raioX, y = Math.sin(ang) * raioY;
   const giro = ((item.k * 37) % 14) - 7;
   const z = useTransform(camera, (c) => c - i * PASSO);
-  const opacity = useTransform(z, [-5200, -3600, 250, 650], [0, 1, 1, 0]);
+  const opacity = useTransform(z, [LONGE, -3600, 250, 650], [0, 1, 1, 0]);
   const transform = useTransform(z, (v) => `translate(-50%, -50%) translate3d(${x}vw, ${y}vh, ${v}px) rotateZ(${giro}deg)`);
   const pointerEvents = useTransform(z, (v) => (v > -1800 && v < 500 ? "auto" : "none"));
 
@@ -245,12 +257,12 @@ function Polaroid({ i, camera, item, primeiro, ultimo, onAbrir }: {
   const vertical = item.foto.w && item.foto.h ? item.foto.h > item.foto.w : false;
 
   return (
-    <motion.button type="button" onClick={onAbrir} style={{ transform, opacity, pointerEvents }}
+    <motion.button type="button" onClick={onAbrir} style={{ transform, opacity, pointerEvents, willChange: "transform, opacity" }}
       className="absolute left-1/2 top-1/2 rounded-[3px] p-2 pb-9 text-left shadow-[0_20px_50px_-10px_rgba(0,0,0,0.8)] transition-[box-shadow] hover:shadow-[0_0_0_3px_#F5C26B,0_20px_50px_-10px_rgba(0,0,0,0.8)]"
       aria-label={`${item.foto.evento}, ${item.ano} — ampliar`}>
       <span className="absolute inset-0 rounded-[3px]" style={{ backgroundColor: "#F7F3EA" }} />
       <span className={`relative block overflow-hidden ${vertical ? "h-[34vmin] w-[25vmin]" : "h-[25vmin] w-[34vmin]"}`}>
-        <img src={`/api/thumb?id=${item.foto.id}&sz=600`} alt="" loading="lazy" draggable={false}
+        <img src={`/api/thumb?id=${item.foto.id}&sz=600`} alt="" decoding="async" draggable={false}
           style={{ filter: filtro }} className="h-full w-full object-cover" />
         {/* data carimbada, estilo câmera antiga */}
         <span className="absolute bottom-1 right-1.5 font-mono text-[10px] font-bold tracking-wider text-[#FF9A3C] [text-shadow:0_0_4px_rgba(255,120,0,0.9)]">
