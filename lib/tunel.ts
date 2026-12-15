@@ -7,11 +7,13 @@ import { getAccessTokenFromEnv } from "@/auth";
 import { listarSubpastas } from "@/lib/drive";
 
 const PASTA_FOTOS = process.env.TUNEL_PASTA_ID ?? "186bqlsH72uIIfsdNwsrr2Tkc-jau_p_c"; // "03. Fotos"
-const FOTOS_POR_ANO = 10;
+const FOTOS_POR_ANO = 20;
+const FOTOS_POR_EVENTO = 7; // na galeria de capítulos
 const DRIVE = "https://www.googleapis.com/drive/v3";
 
 export interface FotoTunel { id: string; evento: string; w?: number; h?: number }
-export interface AnoTunel { ano: number; eventos: string[]; fotos: FotoTunel[] }
+export interface CapituloEvento { evento: string; fotos: FotoTunel[] }
+export interface AnoTunel { ano: number; eventos: string[]; fotos: FotoTunel[]; capitulos: CapituloEvento[]; historia?: string }
 
 type Arq = { id: string; name: string; imageMediaMetadata?: { width?: number; height?: number; rotation?: number } };
 
@@ -55,6 +57,13 @@ const nomeEvento = (n: string) => n.replace(/\s+/g, " ").trim()
   .toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase())
   .replace(/\b(De|Da|Do|Das|Dos|E)\b/g, (p) => p.toLowerCase());
 
+function paraFoto(f: Arq, evento: string): FotoTunel {
+  const m = f.imageMediaMetadata;
+  const deitada = m?.rotation === 1 || m?.rotation === 3;
+  const w = deitada ? m?.height : m?.width, h = deitada ? m?.width : m?.height;
+  return { id: f.id, evento, ...(w && h ? { w, h } : {}) };
+}
+
 async function montar(): Promise<AnoTunel[]> {
   const token = await getAccessTokenFromEnv();
   if (!token) throw new Error("Sem acesso ao Drive");
@@ -85,12 +94,8 @@ async function montar(): Promise<AnoTunel[]> {
     return {
       ano: a.ano,
       eventos: grupos.map((g) => g.evento),
-      fotos: escolhidas.map(({ f, evento }) => {
-        const m = f.imageMediaMetadata;
-        const deitada = m?.rotation === 1 || m?.rotation === 3;
-        const w = deitada ? m?.height : m?.width, h = deitada ? m?.width : m?.height;
-        return { id: f.id, evento, ...(w && h ? { w, h } : {}) };
-      }),
+      fotos: escolhidas.map(({ f, evento }) => paraFoto(f, evento)),
+      capitulos: grupos.map((g) => ({ evento: g.evento, fotos: espalhar(g.fotos, FOTOS_POR_EVENTO).map((f) => paraFoto(f, g.evento)) })),
     };
   }));
 }
