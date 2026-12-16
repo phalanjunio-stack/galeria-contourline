@@ -159,16 +159,35 @@ export function diasDosSetores(area: EventoItem, setores: SetorRH[]): EventoDia[
   }));
 }
 
+/* Cache curto dos setores (só leitura, ex.: página /funcionarios). Toda
+ * sincronização (feita depois de cada alteração do RH) já o renova. */
+const TTL_SETORES = 30_000;
+let cacheSetores: { ts: number; folderId: string; setores: SetorRH[] } | null = null;
+
+export async function lerSetoresCache(area: EventoItem, token: string): Promise<SetorRH[]> {
+  if (cacheSetores && cacheSetores.folderId === area.folder_id && Date.now() - cacheSetores.ts < TTL_SETORES) {
+    return cacheSetores.setores;
+  }
+  const setores = await lerSetores(area, token);
+  cacheSetores = { ts: Date.now(), folderId: area.folder_id, setores };
+  return setores;
+}
+
 export async function sincronizarArea(token: string): Promise<{ area: EventoItem; setores: SetorRH[] } | null> {
   const lista = await lerIndice(token);
   const area = acharArea(lista);
   if (!area) return null;
   const setores = await lerSetores(area, token);
+  cacheSetores = { ts: Date.now(), folderId: area.folder_id, setores };
+  const antes = JSON.stringify([area.dias, area.total_fotos, area.capa_id, area.auto_dias_por_data]);
   area.dias = diasDosSetores(area, setores);
   area.total_fotos = setores.reduce((s, x) => s + x.fotos.length, 0);
   area.capa_id = setores.find((s) => s.fotos.length)?.fotos[0]?.id ?? area.capa_id;
   area.auto_dias_por_data = false;
-  await salvarIndice(lista, token);
+  // Só regrava o índice no Drive quando algo mudou (antes regravava a cada abertura do RH).
+  if (JSON.stringify([area.dias, area.total_fotos, area.capa_id, area.auto_dias_por_data]) !== antes) {
+    await salvarIndice(lista, token);
+  }
   return { area, setores };
 }
 

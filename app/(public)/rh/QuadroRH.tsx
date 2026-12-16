@@ -92,7 +92,7 @@ export function PainelRH({ dados, ctx, irPara }: { dados: DadosQuadro; ctx: Ctx;
               return (
                 <li key={p.id} className={`flex items-center gap-3 rounded-xl p-2 ${d === 0 ? "bg-amber-50" : ""}`}>
                   {p.foto
-                    ? <img src={`/api/thumb?id=${p.foto}&sz=120`} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
+                    ? <img src={`/api/thumb?id=${p.foto}&sz=120`} alt="" loading="lazy" decoding="async" className="h-10 w-10 shrink-0 rounded-full object-cover" />
                     : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--line)] text-sm font-bold text-[var(--ink-soft)]">{p.nome[0]}</span>}
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-[var(--ink)]">{p.nome}</p>
@@ -444,7 +444,7 @@ function CartaoVisual({ pessoa, pendente, dados, ctx, flutuando }: { pessoa?: Pe
       ? "rotate-[2.5deg] scale-105 border-[var(--accent)] shadow-2xl"
       : `border-[var(--line)] shadow-sm hover:shadow-md ${ehHoje(aniversario) ? "ring-2 ring-amber-300" : ""}`}`}>
       {pessoa
-        ? <img src={`/api/thumb?id=${pessoa.id}&sz=160`} alt="" draggable={false} className="h-16 w-12 shrink-0 rounded-lg object-cover" />
+        ? <img src={`/api/thumb?id=${pessoa.id}&sz=160`} alt="" loading="lazy" decoding="async" draggable={false} className="h-16 w-12 shrink-0 rounded-lg object-cover" />
         : <span className="grid h-16 w-12 shrink-0 place-items-center rounded-lg bg-[var(--line)] text-lg font-bold text-[var(--ink-soft)]">{nome[0]?.toUpperCase()}</span>}
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold text-[var(--ink)]">{nome}</p>

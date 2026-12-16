@@ -2,7 +2,7 @@
 // Só para login Google com e-mail liberado pelo admin (ou equipe do RH / admin).
 import type { Metadata } from "next";
 import Link from "next/link";
-import { podeVerArea, pastasDaArea, tokenServidor, lerIndice, acharArea, lerSetores, ehSetorInterno } from "@/lib/area-rh";
+import { podeVerArea, pastasDaArea, tokenServidor, lerIndice, acharArea, lerSetoresCache, ehSetorInterno } from "@/lib/area-rh";
 import FuncionariosView, { PortaoFuncionarios } from "./FuncionariosView";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +25,6 @@ export default async function FuncionariosPage() {
 
   const token = await tokenServidor();
   const evento = acharArea(await lerIndice(token));
-  const setores = evento ? (await lerSetores(evento, token)).filter((s) => !ehSetorInterno(s.nome)) : [];
+  const setores = evento ? (await lerSetoresCache(evento, token)).filter((s) => !ehSetorInterno(s.nome)) : [];
   return <FuncionariosView setores={setores} eventoId={area.eventoId} nomeUsuario={acesso.nome} />;
 }
