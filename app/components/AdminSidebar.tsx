@@ -7,13 +7,14 @@ import {
   LayoutDashboard, Calendar, Image as ImgIcon,
   HardDrive, Users, Settings, LogOut, ScanFace, Activity, Server, MessageCircle,
   Menu, X, Cpu, Target,
-  Database, Bot, History,
+  Database, Bot, History, Upload,
 } from "lucide-react";
 
 const navItems = [
   { href: "/admin",                  label: "Dashboard",         icon: LayoutDashboard },
   { href: "/admin/cobertura",        label: "Cobertura",         icon: Target },
   { href: "/admin/eventos",          label: "Eventos",           icon: Calendar },
+  { href: "/admin/enviar",           label: "Enviar fotos",      icon: Upload },
   { href: "/admin/fotos",            label: "Fotos",             icon: ImgIcon },
   { href: "/admin/tunel",            label: "Túnel do tempo",    icon: History },
   { href: "/admin/comentarios",      label: "Comentários",       icon: MessageCircle },
